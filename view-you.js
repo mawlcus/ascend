@@ -15,22 +15,20 @@ export async function render(root) {
   const proposed = db.all('goal', (g) => g.status === 'proposed').length;
   const skin = M.skinConsistency(addDays(d, -29), d);
   const rows = [
-    ['train', '🏋️', 'Workouts & lifts', safe(() => { return p.session && !p.session.recovery ? `Today: ${p.session.icon} ${p.session.name}` : `Your lifts, PRs and split · ${p.phase.name}`; })],
-    ['hoops', '🏀', 'Basketball', ft.att ? `Free throws ${ft.pct}% (last ${ft.att})` : 'Shots, drills, vertical & speed tests'],
-    ['study', '📘', 'School', `${due} due this week${M.missing().length ? ` · ${M.missing().length} missing` : ''}${M.gpa() ? ` · GPA ${M.gpa()}` : ''}`],
-    ['glow', '✨', 'Glow-up plan', 'Your looks plan to Oct 31: routine, body stats, whitening, what works'],
-    ['care', '🧴', 'Skin & grooming', 'Routines, products, haircuts, posture & style tips'],
+    ['calendar', '🗓', 'Calendar', 'Any day, school dates, add plans with friends'],
+    ['train', '🏋️', 'Workouts & lifts', safe(() => (p.session && !p.session.recovery ? `Today: ${p.session.icon} ${p.session.name}` : `Your split · ${p.phase.name}`))],
+    ['hoops', '🏀', 'Basketball drills', safe(() => (p.hoops ? `Today: ${p.hoops.label} · ${p.hoops.minutes} min` : 'Your week, phases, drill library'))],
+    ['glow', '✨', 'Looks plan', 'Skin, face, teeth, hair — what works and what to skip'],
     ['fuel', '🥗', 'Food', safe(() => `Today: ${Object.values(p.meals).slice(0, 2).map((m) => m.name).join(', ')}`)],
-    ['goals', '🎯', 'Goals', `${goals} active${proposed ? ` · ${proposed} new suggestion${proposed > 1 ? 's' : ''}` : ''}`],
-    ['coaches', '🧭', 'Coaches & weekly review', 'Why your plan looks the way it does'],
+    ['study', '📘', 'School', `${due} due this week`],
     ['alerts', '🔔', 'Phone reminders', 'Send your week to Apple or Google Calendar'],
-    ['library', '📚', 'Research library', 'Sources + appearance techniques rated by evidence'],
     ['settings', '⚙️', 'Settings & backup', db.kv('lastBackup') ? `Last backup ${db.kv('lastBackup')}` : 'Back up your data'],
   ];
-  root.append(h('div.now-head', h('div.grow', h('h1', 'You'), h('div.sub', 'Everything else, in one place. Your day runs from Today.'))));
+  const extra = [['care', '🧴', 'Skin & grooming details'], ['stats', '📊', 'Detailed stats'], ['coaches', '🧭', 'Coaches'], ['goals', '🎯', 'All goals'], ['library', '📚', 'Research library'], ['dashboard', '▦', 'Old dashboard']];
+  root.append(h('div.now-head', h('div.grow', h('h1', 'More'), h('div.sub', 'Your day runs itself from Today — this is just if you want to look around.'))));
   root.append(h('div.hub', rows.map(([id, ic, label, sub]) => h('a.hub-row', { href: `#/${id}` }, h('span.hub-ico', ic), h('div.grow', h('b', label), h('div.faint', sub)), h('span.chev', '›')))));
+  root.append(h('details.card', { style: { marginTop: '12px' } }, h('summary', h('b', 'More tools')), h('div.hub', extra.map(([id, ic, label]) => h('a.hub-row', { href: `#/${id}` }, h('span.hub-ico', ic), h('div.grow', h('b', label)), h('span.chev', '›'))))));
 }
-
 // The "+" button: log anything in one or two taps.
 export function openLog() {
   return import('./ui.js').then(({ modal }) => {

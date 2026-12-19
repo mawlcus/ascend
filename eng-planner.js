@@ -248,7 +248,7 @@ export function planDay(date, opts = {}) {
     const mh = morningHandles(date);
     fixed.push(B('handles', `🏀 ${mh.label} · ${mh.minutes} min`, 'hoops', wake + 40, wake + 40 + mh.minutes, 'hoops', mh.how));
   }
-  if (mode !== 'ski' && mode !== 'vacation') flex.push({ key: 'posture', title: '✨ Glow-up routine', cat: 'care', dur: 10, coach: 'care', win: [wake + 30, bed - 40], prefer: 'late', prio: 5.5, detail: glowRoutine(isStrDay && !!session).map((p) => `${p.t}: ${p.d}`).join(' · ') });
+  if (mode !== 'ski' && mode !== 'vacation') flex.push({ key: 'posture', title: '✨ Glow-up routine', cat: 'care', dur: isStrDay && session ? 15 : 10, coach: 'care', win: [wake + 30, bed - 40], prefer: 'late', prio: 5.5, detail: glowRoutine(isStrDay && !!session, date).map((p) => `${p.t}: ${p.d}`).join(' · ') });
 
   // study
   const capKey = mode === 'exam' ? 'exam' : mode === 'break' || mode === 'vacation' || mode === 'ski' ? 'break' : bell ? 'school' : 'weekend';

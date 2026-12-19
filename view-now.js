@@ -12,6 +12,8 @@ import { exportBlock, exportEvent, googleBlock, googleEvent } from './ics.js';
 import { EX } from './data-exercises.js';
 import { levelChip, checkinDue, weeklyCheckin } from './view-season.js';
 import { go, refresh } from './app.js';
+import { currentPlan, goalState, STAGE_NAMES, weekLabel } from './eng-weekplan.js';
+import { runPopups } from './view-popups.js';
 
 const ICON = { training: '🏋️', hoops: '🏀', study: '📘', care: '🧴', meal: '🍽️', recovery: '🌙', school: '🏫', travel: '🚗', free: '🎮', review: '🧭', sleep: '😴', ski: '🎿', practice: '🏀', game: '🏀', friends: '🧑‍🤝‍🧑', family: '🏠', gaming: '🎮', appointment: '🩺', grooming: '💈', vacation: '✈️' };
 const ico = (b) => ICON[b.cat] || '📌';
@@ -57,18 +59,18 @@ export async function render(root) {
 
   root.append(levelChip());
   if (!s.onboarded) root.append(onboardingCard(s));
-  // ---- TO LOG: everything that needs logging right now, in one box at the top ----
-  if (s.onboarded) { const tl = toLog(d, ld, p, now, hr); if (tl.length) root.append(toLogCard(tl)); }
+  // ---- this week's goals (auto-generated every Monday from your numbers) ----
+  if (s.onboarded) setTimeout(runPopups, 700);
 
   // ---- NOW ----
   const cur = ld.current;
   if (cur) root.append(nowCard(d, cur, p, now, ld.next));
   else if (ld.next && ld.next.start > now) root.append(waitCard(d, ld.next, p, now));
   else if (!ld.todo.length) root.append(dayDoneCard(d, ld));
+  if (s.onboarded) { const wp = currentPlan(); if (wp) root.append(weekCard(wp)); }
 
   // ---- things that need one tap: missed fixed items, items that no longer fit ----
-  if (ld.catchUp.length) root.append(section('Did you do these?', 'Tap to log — no penalty either way.', ld.catchUp.map((b) => h('div.mini', h('span', ico(b)), h('div.grow', h('b', b.title), h('div.faint', b.cat === 'meal' && now - b.start < 240 ? `Missed it? ${QUICK(b)}` : `was ${fmtTime(b.start)}`)),
-    h('button.btn.sm.primary', { onclick: () => complete(d, b) }, 'Did it'), h('button.btn.sm', { onclick: () => complete(d, b, 'skipped') }, 'Skipped')))));
+
   if (ld.unfit.length) root.append(section('No room left today', 'The rest of your day is full — pick one:', ld.unfit.map((b) => h('div.mini', h('span', ico(b)), h('div.grow', h('b', b.title)),
     h('button.btn.sm.primary', { onclick: async () => { await st.setStatus(d, b.key, 'moved', { to: addDays(d, 1), snapshot: { title: b.title, cat: b.cat, dur: b.end - b.start, coach: b.coach, detail: b.detail } }); toast('Moved to tomorrow', { icon: '📅' }); } }, 'Tomorrow'), h('button.btn.sm', { onclick: () => complete(d, b, 'skipped') }, 'Skip')))));
 
@@ -94,7 +96,6 @@ export async function render(root) {
   // ---- done today ----
   if (ld.done.length) root.append(h('details.done-list', h('summary', `✓ Done today · ${ld.doneCount} · ${dur(ld.minsDone)}`), ...ld.done.map((b) => h('div.mini.done', h('span', ico(b)), h('div.grow', b.title), h('button.btn.xs.ghost', { onclick: () => st.setStatus(d, b.key, null) }, 'Undo')))));
 
-  root.append(h('a.more-link', { href: '#/dashboard' }, 'Full dashboard: meals, weekly summary, achievements ›'));
 
   // tick every 30 s so "now" stays current
   let last = nowMin();
@@ -199,6 +200,11 @@ function toLogCard(items) {
     ...items.map((it) => h('div.tolog-row' + (it.hot ? '.hot' : ''),
       h('button.tolog-main', { onclick: it.fn }, h('span.tolog-ico', it.ico), h('div.grow', h('b', it.title), h('div.faint', it.sub)), h('span.chev', '›')),
       it.dismiss ? h('button.btn.sm.ghost', { onclick: it.dismiss }, it.dismissLabel || 'Skip') : null)));
+}
+function weekCard(wp) {
+  const rows = wp.goals.filter((g) => !g.info).map((g) => { const s = goalState(g, wp.ws); return h('div.wk-row', h('span', s.done ? '✅' : g.icon), h('div.grow', h('div.wk-t', g.title), h('div.wk-bar', h('i', { style: { width: `${s.done ? 100 : s.pct}%` } })))); });
+  const done = wp.goals.filter((g) => !g.info && goalState(g, wp.ws).done).length; const tot = wp.goals.filter((g) => !g.info).length;
+  return h('a.card.wk-card', { href: '#/progress' }, h('div.row', h('b.grow', `Week ${wp.N} goals · ${STAGE_NAMES[wp.stage]}`), h('span.faint', `${done}/${tot} ›`)), ...rows);
 }
 async function later(d, b) {
   const t = await pushLater(d, b);

@@ -6,13 +6,15 @@ import { toast, modal } from './ui.js';
 import * as notify from './notify.js';
 import { seedGoals, ensureWeekly, snapshotGoals, checkAchievements, updateCounters } from './eng-goals.js';
 
-// Main tabs: Today (the day planner) · Calendar · + Log · Progress · You. Everything else opens from You or from Today.
+// Main tabs: Today (the day planner) · Progress · More. Logging happens through automatic pop-ups. Everything else opens from You or from Today.
+import { ensureWeekPlan } from './eng-weekplan.js';
 export const ROUTES = [
   { id: 'today', label: 'Today', ico: '◉', mod: () => import('./view-now.js'), main: true },
-  { id: 'calendar', label: 'Calendar', ico: '🗓', mod: () => import('./view-calendar.js'), main: true },
-  { id: 'progress', label: 'Progress', ico: '📈', mod: () => import('./view-progress.js'), main: true },
+  { id: 'calendar', label: 'Calendar', ico: '🗓', mod: () => import('./view-calendar.js') },
+  { id: 'progress', label: 'Progress', ico: '📈', mod: () => import('./view-wins.js'), main: true },
+  { id: 'stats', label: 'Detailed stats', ico: '📊', mod: () => import('./view-progress.js') },
   { id: 'glow', label: 'Glow-up', ico: '✨', mod: () => import('./view-glow.js') },
-  { id: 'you', label: 'You', ico: '☰', mod: () => import('./view-you.js'), main: true },
+  { id: 'you', label: 'More', ico: '☰', mod: () => import('./view-you.js'), main: true },
   { id: 'dashboard', label: 'Dashboard', ico: '▦', mod: () => import('./view-today.js') },
   { id: 'train', label: 'Training', ico: '🏋️', mod: () => import('./view-train.js') },
   { id: 'hoops', label: 'Basketball', ico: '🏀', mod: () => import('./view-hoops.js') },
@@ -42,11 +44,10 @@ function navLinks() {
   const main = ROUTES.filter((r) => r.main);
   const tab = ROUTES.find((r) => r.id === current)?.main ? current : 'you'; // any tool screen lives under "You"
   const link = (r, cls) => h(`a${cls}${tab === r.id ? '.active' : ''}`, { href: `#/${r.id}` }, h('span.ico', r.ico), r.label, r.id === 'you' && n ? h('span.badge', n) : null);
-  const logBtn = (cls) => h(`button${cls}.log-btn`, { onclick: () => import('./view-you.js').then((m) => m.openLog()), 'aria-label': 'Log something' }, h('span.ico.plus', '+'), 'Log');
   $('#side').replaceChildren(h('div.brand', h('span.logo'), 'Ascend HQ'),
-    ...main.slice(0, 2).map((r) => link(r, '.nav-item')), logBtn('.nav-item'), ...main.slice(2).map((r) => link(r, '.nav-item')),
+    ...main.map((r) => link(r, '.nav-item')),
     h('div.spacer'), h('div.faint', { style: { fontSize: '12px', padding: '0 12px' } }, 'Offline-first · data stays on this device'));
-  $('#bottom').replaceChildren(...main.slice(0, 2).map((r) => link(r, '')), logBtn(''), ...main.slice(2).map((r) => link(r, '')));
+  $('#bottom').replaceChildren(...main.map((r) => link(r, '')));
 }
 
 export async function render() {
@@ -86,6 +87,8 @@ async function housekeeping() {
   const seeds = seedGoals(); if (seeds.length) await db.putMany(seeds);
   if (!db.kv('mig_lift4')) { const s0 = st.settings(); if (JSON.stringify(s0.strengthDays) === '[1,3,5]') await st.saveSettings({ strengthDays: [1, 2, 3, 4], hoopsDays: [3, 5, 6] }); await db.setKV('mig_lift4', true); }
   if (!db.kv('mig_v24')) { await st.saveSettings({ wakeSchool: '06:15', wakeOff: '07:30', bedSchool: '21:45', bedOff: '22:30', hoopsDays: [1, 2, 3, 4, 5, 6] }); await db.setKV('mig_v24', true); }
+  if (!db.kv('mig_v3')) { for (const g of db.all('goal', (x) => ['active', 'proposed'].includes(x.status) && !(x.metric?.startsWith('e1rm:') || ['bodyweight', 'vertical'].includes(x.metric)))) { g.status = 'archived'; await db.put(g); } await db.setKV('mig_v3', true); }
+  await ensureWeekPlan();
   await ensureWeekly(); await updateCounters(); await snapshotGoals(); await checkAchievements(); await notify.prune();
 }
 

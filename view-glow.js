@@ -24,7 +24,7 @@ export async function render(root) {
   const done = st.status(d, 'posture')?.state === 'done';
   const g7 = METRICS.glow_week.get();
   root.append(h('div.card.sec', h('div.row', h('div.sec-title.grow', `Today's glow-up routine · ~10 min`), done ? chip('done ✓', 'on') : null),
-    h('div.list', glowRoutine(isLift).map((x) => h('div.li', h('div.grow', h('b', x.t), h('div.muted', { style: { fontSize: '13px' } }, x.d))))),
+    h('div.list', glowRoutine(isLift, d).map((x) => h('div.li', h('div.grow', h('b', x.t), h('div.muted', { style: { fontSize: '13px' } }, x.d))))),
     h('div.row', { style: { marginTop: '10px' } }, h(`button.btn${done ? '' : '.primary'}`, { onclick: async () => { await st.setStatus(d, 'posture', done ? null : 'done'); toast(done ? 'Unmarked' : 'Glow-up routine done ✨', { icon: '✨' }); go('glow'); } }, done ? 'Undo' : '✓ Did it'), h('span.faint', { style: { fontSize: '12.5px' } }, `Last 7 days: ${g7}%`))));
 
   // whitening

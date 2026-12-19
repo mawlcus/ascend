@@ -90,6 +90,7 @@ async function proposeNext(g) {
 }
 
 export function seedGoals() {
+  return []; // v3: goals are generated weekly + long-term lift/weight/vertical goals
   if (db.all('goal').length) return [];
   const d = today(), mo = addDays(d, 30);
   const G = (level, area, title, metric, target, due, extra = {}) => ({ type: 'goal', level, area, title, metric, target, due, status: 'active', auto: true, ...extra });
@@ -142,8 +143,8 @@ export async function ensureWeekly() {
   const ws = weekStart(today());
   // v2.2 quests replace old weekly goals for the current week once
   const cur = db.all('goal', (g) => g.level === 'weekly' && g.week === ws);
-  if (cur.length && !cur.some((g) => g.xp)) { for (const g of cur) await db.del(g.id); }
-  if (!cur.length || !cur.some((g) => g.xp)) await newWeek(ws);
+  // v3: weekly goals now come from engine/weekplan.js (wplan records). Old-style quests for this week are retired.
+  for (const g of cur.filter((x) => x.status === 'active')) { g.status = 'archived'; await db.put(g); }
   await bodyGoal();
 }
 async function newWeek(ws) {
@@ -154,6 +155,7 @@ async function newWeek(ws) {
   await db.putMany(weeklyGoalsFor(ws));
 }
 async function longGoals() {
+  return; // v3: no skin/routine tracking goals
   if (db.kv('glowGoals')) return;
   const D = TARGET_DATE; const G = (area, title, metric, target, extra = {}) => ({ type: 'goal', level: 'long', area, title, metric, target, due: D, status: 'active', auto: true, ...extra });
   await db.putMany([

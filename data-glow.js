@@ -18,16 +18,25 @@ export const GLOW_PHASES = [
 export const glowPhase = (d) => GLOW_PHASES.find((p) => d >= p.from && d <= p.to) || GLOW_PHASES[GLOW_PHASES.length - 1];
 
 // The daily glow-up routine (~10 min). Lift days get neck work; other days get mobility.
-export function glowRoutine(isLiftDay) {
+// Neck curls progress through the year: no weight → more reps → light plate → slowly heavier.
+export function neckLevel(date) {
+  const wk = Math.max(1, Math.floor((new Date(date + 'T12:00') - new Date('2026-12-14T12:00')) / 6048e5) + 1);
+  if (wk <= 2) return { wk, curls: 'No weight: lie face-up on your bed with your head off the edge, tuck your chin, curl your head up slowly. 2 × 15', ext: 'Face-down, head off the edge, lift your head back slowly. 2 × 15' };
+  if (wk <= 6) return { wk, curls: 'No weight, 2 × 20, 2 s up / 2 s down, chin tucked the whole time', ext: '2 × 20, slow' };
+  if (wk <= 12) return { wk, curls: 'Light plate (2.5–5 lb) on a folded towel on your forehead: 2 × 15–20', ext: 'Same plate on the back of your head: 2 × 15–20' };
+  return { wk, curls: 'Add 2.5 lb when you get 3 × 20 clean (stay under ~25 lb): 3 × 15–20', ext: '3 × 15–20 + side neck curls 2 × 15 each side' };
+}
+export function glowRoutine(isLiftDay, date = new Date().toISOString().slice(0, 10)) {
+  const nk = neckLevel(date);
   return [
-    { t: 'Chin tucks', d: '2 × 10, hold 3 s — fixes forward head (sharper side profile)' },
+    { t: 'Chin tucks', d: nk.wk <= 4 ? '2 × 10, hold 3 s — fixes forward head (sharper side profile)' : '2 × 12, hold 5 s, then 1 × 10 lying chin tucks (lift your head 1 inch, chin tucked)' },
     { t: 'Wall slides', d: '2 × 10 — shoulders back, chest up' },
-    isLiftDay ? { t: 'Neck curls + extensions', d: 'Light plate on a towel, lying on a bench: 2 × 15 each, slow. Never jerk, never bridge on your head' }
-      : { t: 'Neck isometrics', d: 'Hand pushes forward/back/each side, 2 × 10 s at half effort' },
+    isLiftDay ? { t: 'Neck curls (front)', d: `${nk.curls}. Slow, never jerk.` } : { t: 'Neck isometrics', d: 'Hand pushes forward/back/each side, 2 × 10 s at half effort' },
+    isLiftDay ? { t: 'Neck extensions (back)', d: `${nk.ext}. Never bridge on your head.` } : null,
     { t: 'Band pull-aparts', d: '2 × 15 — upper back = broader-looking shoulders' },
     { t: 'Tongue + breathing check', d: '1 min: lips closed, breathe through your nose, tongue resting on the roof of your mouth — relaxed, no pushing' },
     { t: 'Couch stretch', d: '45 s each side — undoes sitting all day, helps you stand tall' },
-  ];
+  ].filter(Boolean);
 }
 
 export const GLOW_AM = 'Whitening toothpaste 2 min · cool splash or 2-min cold spoon under eyes if puffy · SPF 30+ even on cloudy days (prevents dark spots from old acne)';

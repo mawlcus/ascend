@@ -3,6 +3,7 @@
 import * as db from './db.js';
 import * as st from './store.js';
 import { today, addDays, weekStart, round, diffDays } from './util.js';
+import { goalState } from './eng-weekplan.js';
 import * as M from './eng-metrics.js';
 import { EX } from './data-exercises.js';
 
@@ -45,6 +46,7 @@ export function xpBetween(from = '0000-00-00', to = '9999-12-31') {
   const cis = db.all('checkin', r); add('Check-ins', cis.length * XP.checkin + cis.filter((c) => c.evening).length * XP.evening);
   const gd = db.all('goal', (g) => g.status === 'done' && g.doneDate >= from && g.doneDate <= to);
   add('Quests & goals', gd.reduce((t, g) => t + (g.level === 'weekly' ? g.xp || XP.quest : g.level === 'monthly' ? XP.monthly : XP.long), 0));
+  for (const w of db.all('wplan', (x) => x.ws >= from && x.ws <= to)) { const res = w.closed && w.results ? w.results : w.goals.map((g) => ({ ...g, ...goalState(g, w.ws) })); const real = res.filter((r) => !r.info); add('Weekly goals', real.filter((r) => r.done).length * XP.quest); if (w.closed && real.length && real.every((r) => r.done)) add('Perfect weeks', XP.perfectWeek); }
   add('Perfect weeks', db.all('week', (w) => w.perfect && w.ws >= from && w.ws <= to).length * XP.perfectWeek);
   add('Weekly check-ins', db.all('week', (w) => w.checked && w.ws >= from && w.ws <= to).length * XP.weekCheck);
   add('Achievements', db.all('ach', r).length * XP.ach);
