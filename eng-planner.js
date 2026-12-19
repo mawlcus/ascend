@@ -3,14 +3,14 @@
 import * as db from './db.js';
 import * as st from './store.js';
 import { addDays, dow, toMin, toTime, diffDays, fmtTime, fmtDate, clamp, today } from './util.js';
-import { FINALS } from './data-school.js';
+import { FINALS, HOLIDAYS } from './data-school.js';
 import { MEALS, MEAL } from './data-meals.js';
 import { PERIODIC, adapaleneSchedule, POSTURE_ROUTINE } from './data-care.js';
 import { EX } from './data-exercises.js';
 import { GLOW_AM, GLOW_PM, whitenActive, glowRoutine } from './data-glow.js';
 import * as M from './eng-metrics.js';
 import { buildSession, recoverySession, phaseFor, inSeason } from './eng-strength.js';
-import { buildHoopsSession } from './eng-hoops.js';
+import { buildCourtSession, morningHandles, WEEK_TEMPLATE } from './eng-hoops.js';
 
 export const COACHES = {
   master: { name: 'Master Planner', icon: '🧭', color: 'var(--c-master)' },
@@ -21,7 +21,7 @@ export const COACHES = {
   academic: { name: 'Academic Coach', icon: '📘', color: 'var(--c-academic)' },
   recovery: { name: 'Recovery Coach', icon: '🌙', color: 'var(--c-recovery)' },
 };
-const PROTECTED = { school: 90, exam: 60, weekend: 180, break: 240, ski: 60, gameday: 90, recovery: 180, vacation: 300 };
+const PROTECTED = { school: 45, exam: 45, weekend: 180, break: 240, ski: 60, gameday: 90, recovery: 180, vacation: 300, holiday: 400 };
 
 let version = 0; const cache = new Map();
 db.onChange(() => { version++; cache.clear(); });
@@ -96,6 +96,7 @@ function autoMode(date, events) {
   if (events.some((e) => e.cat === 'vacation')) return ['vacation', 'Vacation event on your calendar'];
   if (events.some((e) => e.cat === 'ski')) return ['ski', 'Ski trip on your calendar'];
   if (events.some((e) => e.cat === 'game')) return ['gameday', 'Game on your calendar'];
+  if (HOLIDAYS[date]) return ['holiday', `${HOLIDAYS[date]} — family day, no training planned`];
   if (st.isSchoolDay(date)) {
     if (FINALS.some((f) => f >= date && diffDays(date, f) <= 4)) return ['exam', 'Finals within 5 days (RVHS calendar)'];
     // heavy test weeks are handled as an approvable "exam-focus" adjustment in planDay
@@ -142,7 +143,7 @@ export function planDay(date, opts = {}) {
   if (gameTomorrow && mode !== 'gameday') { if (add({ id: 'pre-game', coach: 'hoops', title: 'Game tomorrow', detail: 'Keeping legs fresh: no heavy lower-body lifting or jumps today; short shooting session; in bed on time.' })) { upperOnly = true; noJumps = true; } }
   if (ci && ci.sleepH != null && ci.sleepH < 7) { if (add({ id: 'early-bed', coach: 'recovery', title: 'Earlier bedtime tonight', detail: `You slept ${ci.sleepH} h. Teens need 8–10 h; moving wind-down 30 min earlier.` })) bedShift = -30; }
   const streak = deep ? M.consecutiveTrainingDays(date) : 0;
-  if (streak >= 5) add({ id: 'rest-soon', coach: 'recovery', title: `${streak} training days in a row`, detail: 'Consider making today a rest or fun-only day. Hoops will be marked optional.' });
+  if (streak >= 7) add({ id: 'rest-soon', coach: 'recovery', title: `${streak} training days in a row`, detail: 'You skipped your rest day. Take today easy — basketball is optional and light.' });
 
   // --- Academic Coach pressure check ---
   const tests7 = M.upcomingTests(date, 7);
@@ -204,23 +205,48 @@ export function planDay(date, opts = {}) {
       makeup = add({ id: 'makeup-strength', coach: 'strength', title: 'Make up yesterday\'s workout', detail: 'Yesterday\'s strength session wasn\'t logged. Since today is open, the coach slotted it in. (Your program rotates by completed sessions, so nothing is skipped either way.)' });
     }
   }
-  const strengthWanted = (isStrDay || movedStrength || makeup) && !['gameday', 'ski', 'vacation'].includes(mode) && !(season && hasTeamHoops && s.strengthDays.indexOf(dow(date)) >= 2);
-  let session = null;
+  const strengthWanted = (isStrDay || movedStrength || makeup) && !['gameday', 'ski', 'vacation', 'holiday'].includes(mode) && !(season && hasTeamHoops && s.strengthDays.indexOf(dow(date)) >= 2);
+  // ---- Training day: court session + lift, ordered and timed as one plan ----
+  // School days: one chain right after the snack (≈4:15pm). Off days: court in the morning, lift after lunch.
+  const deload = buildSession(date, s).stageI === 3;
+  const chainStart = bell ? toMin(bell.end) + s.commuteMin + 25 : null;
+  let session = null; let liftFirst = false;
   if (mode === 'recovery') {
     session = recoverySession();
     flex.push({ key: 'recovery', title: 'Recovery & mobility', cat: 'recovery', dur: 20, coach: 'recovery', win: [wake + 60, bed - 60], prefer: 'early', prio: 2, session });
   } else if (strengthWanted) {
     session = buildSession(date, s, { volumeCut: volumeCut || (mode === 'exam' ? 'exam week (maintenance session)' : null), noLowerPlyo: noJumps, upperOnly });
-    flex.push({ key: 'strength', title: `${session.icon} ${session.name}`, detail: `${session.stage.icon} ${session.stage.label} · ${session.guide}${session.twist ? ` · ${session.twist}` : ''}`, cat: 'training', dur: mode === 'exam' ? Math.min(40, session.estMin) : session.estMin, coach: 'strength', win: [bell ? toMin(bell.end) + s.commuteMin + 20 : wake + 90, bed - 90], prefer: 'early', prio: 3, session, optional: false });
+    liftFirst = ['lower', 'legs'].includes(session.region) || session.plyo;
   }
   let hoops = null;
-  const hoopsDay = s.hoopsDays.includes(dow(date));
-  if (mode === 'gameday') {
-    hoops = null; notes.push({ coach: 'hoops', text: 'Game day: light shootaround only if you want it, eat 3–4 h before tip-off, hydrate, and trust your preparation.' });
-  } else if (!hasTeamHoops && !['ski', 'vacation'].includes(mode) && (hoopsDay || moved.some((m) => m.key === 'hoops'))) {
-    const short = mode === 'exam' || mode === 'recovery' || volumeCut;
-    hoops = buildHoopsSession(date, s, { minutes: mode === 'recovery' ? 20 : short ? 40 : null, noJumps: noJumps || mode === 'recovery' || upperOnly, focus: mode === 'recovery' ? 'shooting' : null });
-    flex.push({ key: 'hoops', title: `Basketball · ${hoops.label}`, cat: 'hoops', dur: hoops.minutes, coach: 'hoops', win: [bell ? toMin(bell.end) + s.commuteMin + 15 : wake + 90, Math.min(bed - 60, 21 * 60)], prefer: 'early', prio: 4, session: hoops, optional: mode === 'exam' || mode === 'recovery' || streak >= 5 });
+  const dw = dow(date);
+  const courtDay = s.hoopsDays.includes(dw) || moved.some((m) => m.key === 'hoops');
+  let ctype = WEEK_TEMPLATE[dw] || (moved.some((m) => m.key === 'hoops') ? 'shoot' : null);
+  let cmin = null, optionalCourt = false;
+  if (mode === 'gameday') { ctype = null; notes.push({ coach: 'hoops', text: 'Game day: light shootaround only if you want it, eat 3–4 h before tip-off, hydrate, and trust your preparation.' }); }
+  else if (['ski', 'vacation', 'holiday'].includes(mode)) ctype = null;
+  else if (season && hasTeamHoops) { ctype = 'touch'; optionalCourt = true; }
+  else if (!courtDay) ctype = dw === 0 ? 'touch' : null, optionalCourt = true;
+  else if (mode === 'recovery') { ctype = 'touch'; optionalCourt = true; }
+  else if (mode === 'exam') { ctype = 'shoot'; cmin = 45; }
+  else if (gameTomorrow) { ctype = 'touch'; }
+  if (ctype) {
+    const offDay = !bell;
+    if (!cmin) cmin = ctype === 'touch' ? 20 : ctype === 'long' ? 120 : ctype === 'compete' ? (offDay ? 120 : 90) : (offDay ? 90 : 60);
+    hoops = buildCourtSession(date, s, { type: ctype, minutes: cmin, deload, noJumps: noJumps || upperOnly, speed: ctype === 'handle', extra: offDay && ['handle', 'shoot', 'score'].includes(ctype) ? 20 : 0, order: session && liftFirst && !offDay ? 'after' : 'before' });
+    const courtWin = offDay ? [Math.max(wake + 90, 9 * 60 + 30), Math.min(bed - 90, 20 * 60)] : [chainStart, bed - 120];
+    if (ctype === 'touch' && offDay) courtWin[0] = 16 * 60;
+    flex.push({ key: 'hoops', title: `${hoops.icon} Basketball · ${hoops.label}`, detail: hoops.notes.join(' '), cat: 'hoops', dur: hoops.minutes, coach: 'hoops', win: courtWin, prefer: 'early', prio: session && liftFirst && !offDay ? 3.1 : 3, session: hoops, optional: optionalCourt || mode === 'exam' });
+  }
+  if (session && mode !== 'recovery') {
+    const offDay = !bell;
+    const liftWin = offDay ? [hoops ? 13 * 60 + 30 : Math.max(wake + 90, 10 * 60), bed - 120] : [chainStart, bed - 90];
+    flex.push({ key: 'strength', title: `${session.icon} ${session.name}`, detail: `${session.stage.icon} ${session.stage.label} · ${session.guide}${session.twist ? ` · ${session.twist}` : ''}`, cat: 'training', dur: mode === 'exam' ? Math.min(40, session.estMin) : session.estMin, coach: 'strength', win: liftWin, prefer: 'early', prio: liftFirst || offDay ? 3 : 3.1, session, optional: false });
+  }
+  // morning ball-handling at home before school (school days that are court days)
+  if (bell && courtDay && hoops && !optionalCourt && ['school', 'exam'].includes(mode)) {
+    const mh = morningHandles(date);
+    fixed.push(B('handles', `🏀 ${mh.label} · ${mh.minutes} min`, 'hoops', wake + 40, wake + 40 + mh.minutes, 'hoops', mh.how));
   }
   if (mode !== 'ski' && mode !== 'vacation') flex.push({ key: 'posture', title: '✨ Glow-up routine', cat: 'care', dur: 10, coach: 'care', win: [wake + 30, bed - 40], prefer: 'late', prio: 5.5, detail: glowRoutine(isStrDay && !!session).map((p) => `${p.t}: ${p.d}`).join(' · ') });
 
@@ -268,7 +294,7 @@ export function planDay(date, opts = {}) {
   const freeOf = () => gaps().filter(([a, b]) => b - a >= 20).reduce((t, [a, b]) => t + (b - a), 0);
   const protect = PROTECTED[mode] || 90;
   let free = freeOf();
-  const removable = () => placed.filter((b) => b.flex && (b.optional || b.cat === 'hoops') && !st.status(date, b.key));
+  const removable = () => placed.filter((b) => b.flex && b.optional && !st.status(date, b.key)); // core basketball & lifting are never auto-deleted
   while (free < protect && removable().length) {
     const r = removable().sort((a, b) => b.prio - a.prio)[0];
     placed.splice(placed.indexOf(r), 1);

@@ -85,6 +85,7 @@ export function refresh() {
 async function housekeeping() {
   const seeds = seedGoals(); if (seeds.length) await db.putMany(seeds);
   if (!db.kv('mig_lift4')) { const s0 = st.settings(); if (JSON.stringify(s0.strengthDays) === '[1,3,5]') await st.saveSettings({ strengthDays: [1, 2, 3, 4], hoopsDays: [3, 5, 6] }); await db.setKV('mig_lift4', true); }
+  if (!db.kv('mig_v24')) { await st.saveSettings({ wakeSchool: '06:15', wakeOff: '07:30', bedSchool: '21:45', bedOff: '22:30', hoopsDays: [1, 2, 3, 4, 5, 6] }); await db.setKV('mig_v24', true); }
   await ensureWeekly(); await updateCounters(); await snapshotGoals(); await checkAchievements(); await notify.prune();
 }
 

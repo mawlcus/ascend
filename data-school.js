@@ -21,6 +21,7 @@ export const NO_SCHOOL = [
   N('2026-09-18', null, 'Staff development (no students)', 'staff', 'D26'),
   N('2026-10-12', '2026-10-13', 'Fall break', 'break', 'D26'),
   N('2026-11-23', '2026-11-27', 'Thanksgiving break', 'break', 'D26'),
+  N('2026-12-18', null, 'Finals make-up day — by appointment only (no regular classes; break starts for most students)', 'break', 'RV'),
   N('2026-12-21', '2027-01-05', 'Winter break (1/4–1/5 staff days)', 'break', 'D26'),
   N('2027-01-18', null, 'MLK Day', 'holiday', 'D26'),
   N('2027-02-12', null, 'Staff development · possible snow make-up day', 'makeup', 'D26'),
@@ -71,6 +72,9 @@ export const SCHOOL_EVENTS = [
   E('2027-02-20', 'CHSAA 5A–6A regular season ends', 'hoops', 'CH'),
   E('2027-03-11', 'CHSAA state championships (Mar 11–13)', 'hoops', 'CH'),
 ];
+
+// Family holidays: no training planned (optional light touch only).
+export const HOLIDAYS = { '2026-12-24': 'Christmas Eve', '2026-12-25': 'Christmas Day', '2027-01-01': 'New Year\'s Day', '2027-07-04': 'Fourth of July' };
 
 // Finals days (exam-week mode is suggested automatically in the 7 days before these).
 export const FINALS = ['2026-12-16', '2026-12-17', '2027-05-26', '2027-05-27'];

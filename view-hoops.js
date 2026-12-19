@@ -4,7 +4,7 @@ import * as st from './store.js';
 import { h, today, addDays, fmtDate, round, pct } from './util.js';
 import { card, modal, toast, kpi, chip, field, seg, pbar } from './ui.js';
 import { planDay } from './eng-planner.js';
-import { buildHoopsSession, levels, nextChallenges, challengePassed, challengeResults, shootingInsights } from './eng-hoops.js';
+import { HOOPS_PHASES, hoopsPhase, SESSION_TYPES, WEEK_TEMPLATE, buildHoopsSession, levels, nextChallenges, challengePassed, challengeResults, shootingInsights } from './eng-hoops.js';
 import * as M from './eng-metrics.js';
 import { DRILLS, SKILLS, CHALLENGES, COURT_ZONES } from './data-drills.js';
 import { lineChart, barChart } from './charts.js';
@@ -28,6 +28,7 @@ function overview(root) {
     h('div.card.span-8', lineChart({ title: 'Weekly shooting % (weeks with 10+ attempts)', unit: '%', series: [{ name: 'Free throws', points: ftSeries }, { name: '3-pointers', points: thSeries, slot: 1 }].filter((s) => s.points.length), empty: 'Log shots to see your shooting trend.' })),
     card('Coach insights', '🏀', h('div.stack', shootingInsights().map((i) => h('p', i.tone === 'up' ? '📈 ' : i.tone === 'focus' ? '🎯 ' : 'ℹ️ ', i.text))), { span: 'span-4', collapsible: false }),
     card('Skill levels', '🧩', h('div.stack', Object.entries(SKILLS).map(([k, l]) => h('div', h('div.row.between', h('span', l), h('b', `Level ${lv[k]}/4`)), pbar(lv[k] * 25)))), { span: 'span-6', collapsible: false }),
+    card('Your basketball week', '📅', h('div.stack', h('div.list', [[1, 'Mon', 'After school: court first, then upper lift'], [2, 'Tue', 'Lower lift (jumps fresh) → shooting'], [3, 'Wed', 'Court first, then upper lift'], [4, 'Thu', 'Lower lift → shooting'], [5, 'Fri', '90 min live play / pickup'], [6, 'Sat', '2-hour skill session (morning)'], [0, 'Sun', 'Rest — optional 20-min touch']].map(([k, d, w]) => h('div.li', h('b', { style: { width: '40px' } }, d), h('div.grow', WEEK_TEMPLATE[k] ? `${SESSION_TYPES[WEEK_TEMPLATE[k]].icon} ${SESSION_TYPES[WEEK_TEMPLATE[k]].label}` : '😴 Rest', h('div.faint', { style: { fontSize: '12px' } }, w))))), h('p.muted', { style: { fontSize: '13px' } }, '+ 15 min ball-handling at home before school (Mon–Fri). School breaks & summer: 90–120 min on the court every weekday morning, lift after lunch. ~8–10 h of basketball a week — the range serious high-school players train.'), h('div.list', HOOPS_PHASES.map((p) => h('div.li', h('div.grow', h('b', p.name), h('div.faint', { style: { fontSize: '12px' } }, `${p.from.slice(5)} → ${p.to.slice(5)} · ${p.focus} · goal ${p.makes} makes on shooting days`)), hoopsPhase(today()).id === p.id ? chip('now', 'on') : null)))), { span: 'span-6', collapsible: false }),
     card('How progression works', '📈', h('div.stack', h('p.muted', 'Each skill has 4 levels. Pass a challenge twice and that skill levels up — new, harder drills appear in your sessions automatically. Shooting also levels up from your logged percentages (FT 60% → 70% → 80%).'), h('p.muted', 'The session focus rotates, and your weakest area gets an extra slot. Jump/agility work is skipped when you\'re tired, sore, skied yesterday, or have a game tomorrow.')), { span: 'span-6', collapsible: false })));
 }
 

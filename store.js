@@ -7,10 +7,10 @@ export const DEFAULT_SETTINGS = {
   name: '', heightIn: 74, weightLb: null, grade: 11,
   equipment: 'gym',               // gym | db | bw
   strengthDays: [1, 2, 3, 4],     // Mon–Thu (Upper/Lower ×2)
-  hoopsDays: [3, 5, 6],           // Wed (upper day) Fri Sat
+  hoopsDays: [1, 2, 3, 4, 5, 6],  // court every day but Sunday
   onTeam: false,
   teamPractice: { days: [1, 2, 3, 4, 5], start: '15:45', end: '17:45' },
-  wakeSchool: '06:50', wakeOff: '08:30', bedSchool: '22:15', bedOff: '23:00',
+  wakeSchool: '06:15', wakeOff: '07:30', bedSchool: '21:45', bedOff: '22:30',
   commuteMin: 20, lunchFirst: true,
   studyCap: { school: 120, weekend: 150, exam: 210, break: 60 },
   theme: 'dark', accent: 'violet', autoApply: true, reducedMotion: false,
@@ -106,5 +106,6 @@ export const MODES = {
   gameday: { label: 'Basketball game day', icon: '🏀' },
   recovery: { label: 'Recovery day', icon: '🛌' },
   vacation: { label: 'Vacation', icon: '✈️' },
+  holiday: { label: 'Holiday · family day', icon: '🎄' },
 };
 export { iso };

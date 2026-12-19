@@ -129,6 +129,8 @@ export function weeklyGoalsFor(ws) {
   const lastFT = db.all('goal', (g) => g.level === 'weekly' && g.metric === 'ft_att_week' && g.week === addDays(ws, -7))[0];
   const ftT = lastFT ? (lastFT.status === 'done' ? Math.min(300, lastFT.target + 25) : Math.max(75, lastFT.target - 25)) : 100;
   out.push(Q('Basketball', `Shoot & log ${ftT} free throws`, 'ft_att_week', ftT, 100));
+  const courtN = Math.max(2, s.hoopsDays.length - 1);
+  out.push(Q('Basketball', `Log ${courtN} court sessions (1 miss allowed)`, 'hoops_week', courtN, 150));
   out.push(Q('Skin', 'Skincare AM + PM on 6 of 7 days', 'skin_week', 85, 100));
   out.push(Q('Glow-up', 'Glow-up routine on 6 of 7 days', 'glow_week', 85, 100));
   if (db.all('class').length) out.push(Q('School', 'Log 150 focused study minutes', 'study_week', 150, 100));
