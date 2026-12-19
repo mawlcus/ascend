@@ -57,12 +57,8 @@ export async function render(root) {
 
   root.append(levelChip());
   if (!s.onboarded) root.append(onboardingCard(s));
-  const wkDue = s.onboarded ? checkinDue() : null;
-  if (wkDue) root.append(h('button.prompt', { onclick: () => weeklyCheckin(wkDue) }, h('span', '⚖️'), h('div.grow', h('b', 'Weekly check-in + report card'), h('div.faint', '1 min: weigh-in, skin check, see your XP and quests (+100 XP)')), h('span.chev', '›')));
-
-  // ---- prompts that only appear when relevant ----
-  if (!p.checkin && hr < 14 && s.onboarded) root.append(h('button.prompt', { onclick: () => morningCheckin(d) }, h('span', '🌅'), h('div.grow', h('b', 'How did you sleep?'), h('div.faint', '30-second check-in — your workout adjusts to how you feel')), h('span.chev', '›')));
-  if (hr >= 19 && !p.checkin?.evening) root.append(h('button.prompt', { onclick: () => eveningReview(d) }, h('span', '🌙'), h('div.grow', h('b', 'Evening review'), h('div.faint', '1 minute: one win, tomorrow\'s priority')), h('span.chev', '›')));
+  // ---- TO LOG: everything that needs logging right now, in one box at the top ----
+  if (s.onboarded) { const tl = toLog(d, ld, p, now, hr); if (tl.length) root.append(toLogCard(tl)); }
 
   // ---- NOW ----
   const cur = ld.current;
@@ -173,6 +169,37 @@ function sheet(d, b, p) {
     act('📅 Add to Google Calendar', () => (b.event ? googleEvent(db.get(b.event.id)) : googleBlock(d, b)), '.ghost')));
 }
 
+// Builds the "To log" list from the plan + what's already recorded. Items appear on their own when they're due
+// and disappear the moment they're logged — nothing to remember, nothing to search for.
+export function toLog(d, ld, p, now = nowMin(), hr = new Date().getHours()) {
+  const out = [];
+  const add = (ico, title, sub, fn, extra = {}) => out.push({ ico, title, sub, fn, ...extra });
+  const wkDue = checkinDue();
+  if (wkDue) add('⚖️', 'Weekly check-in + report card', '1 min: weigh-in, skin check, see your XP and quests (+100 XP)', () => weeklyCheckin(wkDue), { hot: true });
+  if (!p.checkin?.sleepH && p.checkin?.sleepH !== 0 && hr < 20) add('🌅', hr < 12 ? 'Morning check-in' : 'Quick check-in (still counts)', '30 sec: sleep, energy, soreness — today\'s training adjusts to it', () => morningCheckin(d));
+  const blk = (key) => ld.timeline.find((b) => b.key === key) || p.blocks.find((b) => b.key === key);
+  const finished = (b) => b && (b.status === 'done' || st.status(d, b.key) === 'done' || now >= b.end);
+  const skipped = (b) => b && ['skipped', 'moved'].includes(st.status(d, b.key));
+  const lift = blk('strength');
+  if (lift && finished(lift) && !skipped(lift) && !db.all('workout', (w) => w.date === d && w.kind === 'strength').length) add('🏋️', 'Log your lifts', `${lift.title.replace(/^\S+\s/, '')} — weight × reps for each lift (PRs + XP)`, () => go(`train/session/${d}`), { dismiss: () => st.setStatus(d, 'strength', 'skipped'), dismissLabel: 'Didn\'t do it' });
+  const court = blk('hoops');
+  if (court && !court.optional && finished(court) && !skipped(court) && !db.all('hoops', (x) => x.date === d).length) add('🏀', 'Log basketball', 'Minutes + free throws made — tracks your shooting %', () => go(`hoops/session/${d}`), { dismiss: () => st.setStatus(d, 'hoops', 'skipped'), dismissLabel: 'Didn\'t do it' });
+  const lastTest = db.byDate('test').filter((x) => ['vertical', 'sprint20'].includes(x.metric)).map((x) => x.date).sort().pop();
+  const testAge = lastTest ? (new Date(d) - new Date(lastTest)) / 864e5 : 999;
+  const dw = new Date(d + 'T12:00').getDay();
+  if (testAge >= 28 && !db.kv('testSnooze', {})[d] && (dw === 6 || !p.bell) && court && !['ski', 'vacation', 'holiday', 'recovery'].includes(p.mode)) add('📏', lastTest ? 'Monthly test day: vertical + sprint' : 'First test: vertical jump + 20-yd sprint', 'After your warm-up. Shows how much your bounce is growing', () => go('hoops/athletic'), { dismiss: () => db.setKV('testSnooze', { ...db.kv('testSnooze', {}), [d]: true }), dismissLabel: 'Not today' });
+  const asked = db.kv('hwAsked', {});
+  if (p.bell && now >= toMinS(p.bell.end) + 30 && !asked[d] && hr < 21) add('📝', 'Any new homework or tests?', 'Add them and study time gets planned around them', async () => { (await import('./view-study.js')).assignmentEditor(); db.setKV('hwAsked', { ...asked, [d]: true }); }, { dismiss: () => db.setKV('hwAsked', { ...asked, [d]: true }), dismissLabel: 'None' });
+  if (hr >= 19 && !p.checkin?.evening) add('🌙', 'Evening review', '1 min: one win + tomorrow\'s priority', () => eveningReview(d));
+  return out;
+}
+const toMinS = (t) => { const [a, b] = t.split(':').map(Number); return a * 60 + b; };
+function toLogCard(items) {
+  return h('div.card.tolog', h('div.tolog-head', h('b', `📋 To log · ${items.length}`), h('span.faint', ' — tap one, it disappears when done')),
+    ...items.map((it) => h('div.tolog-row' + (it.hot ? '.hot' : ''),
+      h('button.tolog-main', { onclick: it.fn }, h('span.tolog-ico', it.ico), h('div.grow', h('b', it.title), h('div.faint', it.sub)), h('span.chev', '›')),
+      it.dismiss ? h('button.btn.sm.ghost', { onclick: it.dismiss }, it.dismissLabel || 'Skip') : null)));
+}
 async function later(d, b) {
   const t = await pushLater(d, b);
   if (t === false) { rescheduleModal(d, b); toast('No room left today — pick another day.', { icon: '📅' }); }

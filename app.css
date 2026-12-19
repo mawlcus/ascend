@@ -452,3 +452,13 @@ ol.steps { padding-left: 20px; margin: 6px 0; } ol.steps li { margin: 4px 0; }
   .pc-badge { width: 52px; height: 52px; font-size: 32px; }
   .pc-stats { width: 100%; justify-content: space-around; padding-top: 6px; border-top: 1px solid var(--line); }
 }
+
+/* To-log box (top of Today) */
+.tolog { padding: 12px 12px 6px; margin-bottom: 12px; border: 1px solid color-mix(in srgb, var(--accent) 45%, transparent); background: color-mix(in srgb, var(--accent) 8%, var(--card)); }
+.tolog-head { margin: 0 2px 8px; font-size: 14px; }
+.tolog-row { display: flex; align-items: center; gap: 6px; border-top: 1px solid var(--line, rgba(127,127,127,.18)); }
+.tolog-row:first-of-type { border-top: 0; }
+.tolog-main { display: flex; align-items: center; gap: 12px; flex: 1; min-width: 0; text-align: left; padding: 10px 4px; background: none; border: 0; color: var(--text); cursor: pointer; font-size: 14px; }
+.tolog-main .faint { font-size: 12.5px; }
+.tolog-ico { font-size: 22px; width: 28px; text-align: center; }
+.tolog-row.hot .tolog-main b { color: var(--accent); }
