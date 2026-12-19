@@ -15,10 +15,10 @@ export async function render(root) {
   const proposed = db.all('goal', (g) => g.status === 'proposed').length;
   const skin = M.skinConsistency(addDays(d, -29), d);
   const rows = [
-    ['train', '🏋️', 'Training', safe(() => `${p.phase.name} · week ${p.phase.week}${p.phase.deload ? ' (light week)' : ''}`)],
+    ['train', '🏋️', 'Workouts & lifts', safe(() => { return p.session && !p.session.recovery ? `Today: ${p.session.icon} ${p.session.name}` : `Your lifts, PRs and split · ${p.phase.name}`; })],
     ['hoops', '🏀', 'Basketball', ft.att ? `Free throws ${ft.pct}% (last ${ft.att})` : 'Shots, drills, vertical & speed tests'],
     ['study', '📘', 'School', `${due} due this week${M.missing().length ? ` · ${M.missing().length} missing` : ''}${M.gpa() ? ` · GPA ${M.gpa()}` : ''}`],
-    ['care', '🧴', 'Skin & grooming', skin != null ? `Skincare ${skin}% (30 days)` : 'Skincare, haircut, posture, style, photos'],
+    ['care', '🧴', 'Skin & grooming', 'Routines, products, haircuts, posture & style tips'],
     ['fuel', '🥗', 'Food', safe(() => `Today: ${Object.values(p.meals).slice(0, 2).map((m) => m.name).join(', ')}`)],
     ['goals', '🎯', 'Goals', `${goals} active${proposed ? ` · ${proposed} new suggestion${proposed > 1 ? 's' : ''}` : ''}`],
     ['coaches', '🧭', 'Coaches & weekly review', 'Why your plan looks the way it does'],
@@ -36,17 +36,15 @@ export function openLog() {
     const d = today();
     const item = (ic, label, fn) => h('button.log-item', { onclick: async () => { close(); await fn(); } }, h('span.ico', ic), label);
     const close = modal('Log something', h('div.log-grid',
-      item('🏋️', 'Workout', () => go(`train/session/${d}`)),
+      item('🏋️', 'Workout / lifts', () => go(`train/session/${d}`)),
       item('🏀', 'Free throws', async () => (await import('./view-hoops.js')).quickFT()),
       item('🎯', 'Shots by spot', () => go('hoops/shots')),
       item('📝', 'Homework / test', async () => (await import('./view-study.js')).assignmentEditor()),
       item('💯', 'Grade', async () => { const s = await import('./view-study.js'); if (!db.all('class').length) { s.classEditor(); } else s.gradeEditor(); }),
       item('📅', 'Event / plans', async () => (await import('./view-shared.js')).eventEditor({}, d)),
       item('🌅', 'Check-in', async () => (await import('./view-shared.js')).morningCheckin(d)),
-      item('🧴', 'Skin log', () => go('care/skin')),
       item('📏', 'Jump / sprint test', () => go('hoops/athletic')),
       item('💧', 'Water +1', () => db.setKV('water', { ...db.kv('water', {}), [d]: (db.kv('water', {})[d] || 0) + 1 })),
-      item('📸', 'Progress photo', () => go('care/photos')),
       item('🌙', 'Evening review', async () => (await import('./view-shared.js')).eveningReview(d))));
   });
 }

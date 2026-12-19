@@ -39,6 +39,36 @@ export function phaseFor(date, s) {
 }
 export const PHASES = CYCLE;
 
+// ---------- Workout TYPES (v2): the plan says what kind of day it is, you pick the lifts ----------
+// Split logic (evidence: training each muscle ~2×/week beats 1×/week for growth — Schoenfeld et al. 2016;
+// in-season high-school players: 1–2 short total-body sessions/week — NSCA, Strength Training for Basketball).
+export const STYLES = {
+  heavy: { label: 'Heavy', icon: '🔥', guide: (ph) => (ph.id === 'foundation' ? '4 sets × 5–8 reps on your main lifts · rest 2 min · stop 2 reps before failure (still learning form — no grinders)' : '4–5 sets × 3–6 reps on your main lifts · rest 2–3 min · stop 1–2 reps before failure'), min: 55 },
+  hyper: { label: 'Hypertrophy', icon: '💪', guide: () => '3–4 sets × 8–12 reps · rest 60–90 s · last set close to failure · add arms/shoulders at the end', min: 55 },
+  power: { label: 'Power + Plyo', icon: '⚡', guide: () => 'Jumps first: 4–5 sets × 3–5 max-effort jumps, full rest. Then 3 sets × 3–5 fast reps at moderate weight. Quality over fatigue.', min: 50 },
+  maintain: { label: 'In-season', icon: '🏀', guide: () => '2–3 sets × 4–8 reps · no max attempts · 30–45 min total · keep strength, stay fresh for games', min: 40 },
+};
+const REGION = { upper: 'Upper', lower: 'Lower', full: 'Full Body', push: 'Push', pull: 'Pull', legs: 'Legs' };
+// Suggested main lifts for each region (just suggestions — log whatever you actually do).
+export const REGION_LIFTS = {
+  upper: ['bench', 'ohp', 'bb-row', 'pullup', 'db-curl'], push: ['bench', 'ohp', 'incline-db', 'dips'], pull: ['bb-row', 'pullup', 'lat-pulldown', 'db-curl'],
+  lower: ['back-squat', 'deadlift', 'rdl', 'split-squat'], legs: ['back-squat', 'deadlift', 'rdl', 'split-squat'], full: ['back-squat', 'bench', 'deadlift', 'pullup'],
+};
+function split(phase, days) {
+  if (phase.id === 'maintain') return [['full', 'maintain'], ['full', 'maintain']];
+  if (days <= 2) return [['full', 'heavy'], ['full', 'power', true]];
+  if (days === 3) return [['lower', 'heavy', true], ['upper', 'heavy'], ['full', 'hyper']];
+  if (days === 4) return [['upper', 'heavy'], ['lower', 'heavy', true], ['upper', 'hyper'], ['lower', 'power', true]];
+  return [['push', 'heavy'], ['pull', 'heavy'], ['legs', 'heavy', true], ['upper', 'hyper'], ['lower', 'power', true]];
+}
+// phase emphasis: power/athletic phases turn one heavy lower day into power; build phase favours hypertrophy
+function tweak(day, phase) {
+  const [region, style, plyo] = day;
+  if (['power', 'athletic', 'peak'].includes(phase.id) && style === 'hyper' && region !== 'upper') return [region, 'power', true];
+  if (phase.id === 'build' && style === 'power') return [region, 'hyper', plyo];
+  return day;
+}
+
 const S = (p, sets, reps, rest = 90, note = '') => ({ p, sets, reps, rest, note });
 function templates(phase, daysPerWeek) {
   const r = phase.reps, n = phase.sets;
@@ -99,6 +129,26 @@ export function loadTarget(exId, repRange) {
 export function buildSession(date, s, opts = {}) {
   const phase = phaseFor(date, s);
   const days = inSeason(date, s) ? Math.min(2, s.strengthDays.length) : s.strengthDays.length;
+  const rot = split(phase, days);
+  const done = db.all('workout', (w) => w.date >= phase.from && w.date < date && w.kind === 'strength').length;
+  let [region, style, plyo] = tweak(rot[done % rot.length], phase);
+  const notes = [];
+  if (opts.upperOnly && region !== 'upper' && region !== 'push' && region !== 'pull') { region = 'upper'; plyo = false; if (style === 'power') style = 'hyper'; notes.push('Upper body only today (legs need to recover).'); }
+  if (opts.noLowerPlyo && (plyo || style === 'power')) { plyo = false; if (style === 'power') style = 'hyper'; notes.push('No jumps today — legs are tired from skiing/games or low readiness.'); }
+  if (phase.deload) notes.push('Light week (every 4th week): do one set less of everything and keep it easy.');
+  if (opts.volumeCut) notes.push(`Go lighter today: one set less per lift, nothing to failure (${opts.volumeCut}).`);
+  const st = STYLES[style];
+  const name = `${REGION[region]} · ${st.label}${plyo && style !== 'power' ? ' + Plyo' : ''}`;
+  let guide = st.guide(phase);
+  if (plyo && style !== 'power') guide = `Start with 3–4 sets × 3–5 jumps (box jumps, broad jumps, approach jumps), full rest. Then: ${guide}`;
+  const estMin = Math.max(30, st.min - (opts.volumeCut || phase.deload ? 10 : 0));
+  return { name, region, style, icon: st.icon, plyo: !!plyo, guide, lifts: REGION_LIFTS[region], phase, slots: [], estMin, notes, tplIndex: done % rot.length, tplCount: rot.length, rotation: rot.map((d) => { const [r, sy, pl] = tweak(d, phase); return `${REGION[r]} · ${STYLES[sy].label}${pl && sy !== 'power' ? ' + Plyo' : ''}`; }) };
+}
+
+// Old exercise-by-exercise builder (kept for reference/compat; no longer used by the planner).
+export function buildSessionDetailed(date, s, opts = {}) {
+  const phase = phaseFor(date, s);
+  const days = inSeason(date, s) ? Math.min(2, s.strengthDays.length) : s.strengthDays.length;
   const tpls = templates(phase, days);
   const done = db.all('workout', (w) => w.date >= phase.from && w.date < date && w.kind === 'strength').length;
   const tpl = tpls[done % tpls.length];
@@ -124,9 +174,17 @@ export function recoverySession() {
   return { name: 'Recovery & Mobility', recovery: true, slots: ['ninety-ninety', 'thoracic-rot', 'couch-stretch', 'ankle-mob', 'dead-bug', 'chin-tuck'].map((exId, i) => ({ i, exId, sets: 2, reps: [8, 10], rest: 30, target: { text: 'Easy, controlled, breathe.' } })), estMin: 20, notes: ['Light movement, walking, or an easy bike ride helps you recover more than lying around all day.'] };
 }
 
-export const newExercisesThisBlock = (date, s) => {
-  const ph = phaseFor(date, s); if (ph.week % 4 !== 1) return [];
-  const sess = buildSession(date, s);
-  return sess.slots.filter((x) => !exerciseHistory(x.exId).length).map((x) => EX[x.exId]?.name);
-};
+export const newExercisesThisBlock = () => [];
+
+// Simple next-target suggestion for a tracked lift, from its last logged session.
+export function liftSuggestion(exId) {
+  const hist = exerciseHistory(exId); if (!hist.length) return null;
+  const last = hist[hist.length - 1]; const sets = last.sets.filter((x) => +x.reps > 0);
+  if (!sets.length) return null;
+  const top = sets.reduce((a, b) => (M_e1rm(+b.load, +b.reps) > M_e1rm(+a.load, +a.reps) ? b : a));
+  const inc = EX[exId]?.lower ? 10 : 5;
+  if (!+top.load) return `Last: ${sets.map((x) => x.reps).join('/')} reps → beat it by 1 rep`;
+  return `Last: ${top.load} × ${top.reps} → try ${top.load} × ${+top.reps + 1} or ${+top.load + inc} × ${top.reps}`;
+}
+const M_e1rm = (l, r) => (l > 0 && r > 0 ? l * (1 + Math.min(r, 12) / 30) : r);
 export { round };

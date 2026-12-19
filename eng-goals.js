@@ -85,9 +85,7 @@ export function seedGoals() {
     G('long', 'Basketball', 'Free-throw % at 75+ (last 100)', 'ft_pct', 75, TARGET_DATE, { why: 'Shooting is the most trainable skill in basketball.' }),
     G('long', 'Athletic', 'Add 3+ inches to your vertical', 'vertical', null, TARGET_DATE, { needsBaseline: 3, why: 'Set once you log your first vertical test.' }),
     G('long', 'Strength', 'Train 2–4x/week consistently', 'manual', 120, TARGET_DATE, { current: 0, unit: 'sessions', counter: 'workouts', why: '~120 sessions by Oct 31 2027 = consistent progress with room for breaks.' }),
-    G('long', 'Skin', 'Skincare consistency 85%+ over 30 days', 'skin_month', 85, TARGET_DATE),
     G('long', 'School', 'GPA 3.5+', 'gpa', 3.5, '2027-05-27'),
-    G('long', 'Confidence', 'Average confidence 4/5 or higher', 'confidence', 4, TARGET_DATE, { why: 'Log confidence in your evening review.' }),
     G('monthly', 'Habits', '20 check-ins this month', 'checkins_month', 20, mo),
     G('monthly', 'Sleep', 'Average 8+ hours of sleep', 'sleep_week', 8, mo),
   ];
@@ -98,11 +96,12 @@ export function weeklyGoalsFor(ws) {
   return [
     { type: 'goal', level: 'weekly', week: ws, area: 'Strength', title: `Complete ${s.strengthDays.length} strength sessions`, metric: 'workouts_week', target: s.strengthDays.length, due: addDays(ws, 6), status: 'active', auto: true },
     { type: 'goal', level: 'weekly', week: ws, area: 'Basketball', title: 'Log 100 free throws', metric: 'ft_att_week', target: 100, due: addDays(ws, 6), status: 'active', auto: true },
-    { type: 'goal', level: 'weekly', week: ws, area: 'Skin', title: 'Skincare AM + PM on 6 of 7 days', metric: 'skin_week', target: 85, due: addDays(ws, 6), status: 'active', auto: true },
     { type: 'goal', level: 'weekly', week: ws, area: 'School', title: 'Log 150 focused study minutes', metric: 'study_week', target: 150, due: addDays(ws, 6), status: 'active', auto: true },
   ];
 }
 export async function ensureWeekly() {
+  // v2.1: looks are tracked in the mirror, not the app — retire skin/confidence goals (history kept)
+  for (const g of db.all('goal', (x) => x.status === 'active' && ['skin_week', 'skin_month', 'confidence'].includes(x.metric))) { g.status = 'archived'; await db.put(g); }
   const ws = weekStart(today());
   if (db.all('goal', (g) => g.level === 'weekly' && g.week === ws).length) return;
   for (const g of db.all('goal', (g) => g.level === 'weekly' && g.status === 'active' && g.week < ws)) { g.status = goalDone(g) ? 'done' : 'expired'; await db.put(g); }

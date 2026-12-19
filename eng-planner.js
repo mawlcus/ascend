@@ -209,7 +209,7 @@ export function planDay(date, opts = {}) {
     flex.push({ key: 'recovery', title: 'Recovery & mobility', cat: 'recovery', dur: 20, coach: 'recovery', win: [wake + 60, bed - 60], prefer: 'early', prio: 2, session });
   } else if (strengthWanted) {
     session = buildSession(date, s, { volumeCut: volumeCut || (mode === 'exam' ? 'exam week (maintenance session)' : null), noLowerPlyo: noJumps, upperOnly });
-    flex.push({ key: 'strength', title: `${session.name} · ${session.phase.name}`, cat: 'training', dur: mode === 'exam' ? Math.min(40, session.estMin) : session.estMin, coach: 'strength', win: [bell ? toMin(bell.end) + s.commuteMin + 20 : wake + 90, bed - 90], prefer: 'early', prio: 3, session, optional: false });
+    flex.push({ key: 'strength', title: `${session.icon} ${session.name}`, detail: session.guide, cat: 'training', dur: mode === 'exam' ? Math.min(40, session.estMin) : session.estMin, coach: 'strength', win: [bell ? toMin(bell.end) + s.commuteMin + 20 : wake + 90, bed - 90], prefer: 'early', prio: 3, session, optional: false });
   }
   let hoops = null;
   const hoopsDay = s.hoopsDays.includes(dow(date));

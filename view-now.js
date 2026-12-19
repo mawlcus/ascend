@@ -18,7 +18,8 @@ const dur = (m) => (m >= 60 ? `${Math.floor(m / 60)} h${m % 60 ? ` ${m % 60} min
 
 // What the big button does for each kind of block (one tap into the right tool).
 function primary(date, b, p) {
-  if (b.key === 'strength' || b.key === 'recovery') return ['Start workout', () => go(`train/session/${date}`)];
+  if (b.key === 'strength') return ['Log workout', () => go(`train/session/${date}`)];
+  if (b.key === 'recovery') return ['Open mobility', () => go(`train/session/${date}`)];
   if (b.key === 'hoops') return ['Open drills', () => go(`hoops/session/${date}`)];
   if (b.key?.startsWith('study')) return ['Start focus timer', () => go('study/timer')];
   if (b.cat === 'meal' && p.meals[b.key]) return ['See recipe', async () => (await import('./view-fuel.js')).recipe(p.meals[b.key])];
