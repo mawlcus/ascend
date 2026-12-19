@@ -11,6 +11,7 @@ export const ROUTES = [
   { id: 'today', label: 'Today', ico: '◉', mod: () => import('./view-now.js'), main: true },
   { id: 'calendar', label: 'Calendar', ico: '🗓', mod: () => import('./view-calendar.js'), main: true },
   { id: 'progress', label: 'Progress', ico: '📈', mod: () => import('./view-progress.js'), main: true },
+  { id: 'glow', label: 'Glow-up', ico: '✨', mod: () => import('./view-glow.js') },
   { id: 'you', label: 'You', ico: '☰', mod: () => import('./view-you.js'), main: true },
   { id: 'dashboard', label: 'Dashboard', ico: '▦', mod: () => import('./view-today.js') },
   { id: 'train', label: 'Training', ico: '🏋️', mod: () => import('./view-train.js') },
@@ -83,6 +84,7 @@ export function refresh() {
 
 async function housekeeping() {
   const seeds = seedGoals(); if (seeds.length) await db.putMany(seeds);
+  if (!db.kv('mig_lift4')) { const s0 = st.settings(); if (JSON.stringify(s0.strengthDays) === '[1,3,5]') await st.saveSettings({ strengthDays: [1, 2, 3, 4], hoopsDays: [3, 5, 6] }); await db.setKV('mig_lift4', true); }
   await ensureWeekly(); await updateCounters(); await snapshotGoals(); await checkAchievements(); await notify.prune();
 }
 

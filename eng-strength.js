@@ -162,7 +162,10 @@ export function buildSession(date, s, opts = {}) {
   const days = inSeason(date, s) ? Math.min(2, s.strengthDays.length) : s.strengthDays.length;
   const rot = split(phase, days);
   const done = db.all('workout', (w) => w.date >= phase.from && w.date < date && w.kind === 'strength').length;
-  let [region, style, plyo] = tweak(rot[done % rot.length], phase);
+  // Fixed weekday → workout type (Mon = slot 1, Tue = slot 2 …) so you always know what's coming; make-up/moved days use the next one in line.
+  const wdI = inSeason(date, s) ? -1 : s.strengthDays.indexOf(new Date(date + 'T12:00').getDay());
+  const idx = wdI >= 0 && wdI < rot.length ? wdI : done % rot.length;
+  let [region, style, plyo] = tweak(rot[idx], phase);
   const notes = [];
   if (opts.upperOnly && region !== 'upper' && region !== 'push' && region !== 'pull') { region = 'upper'; plyo = false; if (style === 'power') style = 'hyper'; notes.push('Upper body only today (legs need to recover).'); }
   if (opts.noLowerPlyo && (plyo || style === 'power')) { plyo = false; if (style === 'power') style = 'hyper'; notes.push('No jumps today — legs are tired from skiing/games or low readiness.'); }
@@ -177,7 +180,7 @@ export function buildSession(date, s, opts = {}) {
   else if (plyo) guide = `Jumps first: 3–4 × 3–5 ${jumps}, full rest. Then ${guide}`;
   if (stageI === 2 && style !== 'maintain' && !opts.volumeCut) notes.push('🏆 PR week: log your top sets — new records earn bonus XP.');
   const estMin = Math.max(30, st.min - (opts.volumeCut || stageI === 3 ? 10 : 0));
-  return { name, region, style, icon: st.icon, plyo: !!plyo, guide, stage, stageI, twist, block: bi + 1, lifts: REGION_LIFTS[region], phase, slots: [], estMin, notes, tplIndex: done % rot.length, tplCount: rot.length, rotation: rot.map((d) => { const [r, sy, pl] = tweak(d, phase); return `${REGION[r]} · ${STYLES[sy].label}${pl && sy !== 'power' ? ' + Plyo' : ''}`; }) };
+  return { name, region, style, icon: st.icon, plyo: !!plyo, guide, stage, stageI, twist, block: bi + 1, lifts: REGION_LIFTS[region], phase, slots: [], estMin, notes, tplIndex: idx, tplCount: rot.length, rotation: rot.map((d) => { const [r, sy, pl] = tweak(d, phase); return `${REGION[r]} · ${STYLES[sy].label}${pl && sy !== 'power' ? ' + Plyo' : ''}`; }) };
 }
 
 // Old exercise-by-exercise builder (kept for reference/compat; no longer used by the planner).

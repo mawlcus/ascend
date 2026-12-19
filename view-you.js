@@ -18,6 +18,7 @@ export async function render(root) {
     ['train', '🏋️', 'Workouts & lifts', safe(() => { return p.session && !p.session.recovery ? `Today: ${p.session.icon} ${p.session.name}` : `Your lifts, PRs and split · ${p.phase.name}`; })],
     ['hoops', '🏀', 'Basketball', ft.att ? `Free throws ${ft.pct}% (last ${ft.att})` : 'Shots, drills, vertical & speed tests'],
     ['study', '📘', 'School', `${due} due this week${M.missing().length ? ` · ${M.missing().length} missing` : ''}${M.gpa() ? ` · GPA ${M.gpa()}` : ''}`],
+    ['glow', '✨', 'Glow-up plan', 'Your looks plan to Oct 31: routine, body stats, whitening, what works'],
     ['care', '🧴', 'Skin & grooming', 'Routines, products, haircuts, posture & style tips'],
     ['fuel', '🥗', 'Food', safe(() => `Today: ${Object.values(p.meals).slice(0, 2).map((m) => m.name).join(', ')}`)],
     ['goals', '🎯', 'Goals', `${goals} active${proposed ? ` · ${proposed} new suggestion${proposed > 1 ? 's' : ''}` : ''}`],

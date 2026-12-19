@@ -22,6 +22,7 @@ function primary(date, b, p) {
   if (b.key === 'strength') return ['Log workout', () => go(`train/session/${date}`)];
   if (b.key === 'recovery') return ['Open mobility', () => go(`train/session/${date}`)];
   if (b.key === 'hoops') return ['Open drills', () => go(`hoops/session/${date}`)];
+  if (b.key === 'posture') return ['Open routine', () => go('glow')];
   if (b.key?.startsWith('study')) return ['Start focus timer', () => go('study/timer')];
   if (b.cat === 'meal' && p.meals[b.key]) return ['See recipe', async () => (await import('./view-fuel.js')).recipe(p.meals[b.key])];
   if (b.key === 'review') return ['Open weekly review', () => go('coaches')];

@@ -6,8 +6,8 @@ import { NO_SCHOOL, SCHOOL_EVENTS, YEARS, ROTATION, BELL, FINALS } from './data-
 export const DEFAULT_SETTINGS = {
   name: '', heightIn: 74, weightLb: null, grade: 11,
   equipment: 'gym',               // gym | db | bw
-  strengthDays: [1, 3, 5],        // Mon Wed Fri
-  hoopsDays: [2, 4, 6],           // Tue Thu Sat
+  strengthDays: [1, 2, 3, 4],     // Mon–Thu (Upper/Lower ×2)
+  hoopsDays: [3, 5, 6],           // Wed (upper day) Fri Sat
   onTeam: false,
   teamPractice: { days: [1, 2, 3, 4, 5], start: '15:45', end: '17:45' },
   wakeSchool: '06:50', wakeOff: '08:30', bedSchool: '22:15', bedOff: '23:00',

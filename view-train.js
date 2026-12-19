@@ -60,7 +60,7 @@ function lifts(root, s) {
   // week
   const ws = addDays(d, -((new Date(d + 'T12:00').getDay() + 6) % 7));
   const doneWk = M.workoutsBetween(ws, addDays(ws, 6)).filter((w) => w.kind === 'strength').length;
-  root.append(h('div.row', { style: { margin: '0 0 14px', fontSize: '14px' } }, h('b', `${doneWk} of ${s.strengthDays.length} workouts this week`), h('div.grow'), h('a.faint', { href: '#/train/plan', style: { fontSize: '13px' } }, 'Your split ›')));
+  root.append(h('div.row', { style: { margin: '0 0 14px', fontSize: '14px' } }, h('b', `${doneWk} of ${s.strengthDays.length} workouts this week`), h('div.grow'), h('a', { href: '#/train/plan', style: { fontSize: '13px' } }, `Lifting ${s.strengthDays.length}×/week · change ›`)));
 
   // lifts
   const prs = M.prs();
@@ -243,13 +243,30 @@ function history(root) {
 }
 
 
+// ---------- pick your lifting days (any 2–6 days) ----------
+export function liftDaysPicker(s) {
+  const order = [1, 2, 3, 4, 5, 6, 0]; let sel = [...s.strengthDays];
+  const wrap = h('div');
+  const draw = () => wrap.replaceChildren(
+    h('div.row', { style: { gap: '6px', flexWrap: 'wrap', margin: '8px 0' } }, order.map((d) => h(`button.btn.sm${sel.includes(d) ? '.primary' : ''}`, { style: { minWidth: '46px' }, onclick: async () => {
+      const next = sel.includes(d) ? sel.filter((x) => x !== d) : [...sel, d];
+      if (next.length < 2) return toast('Pick at least 2 days.', { icon: '🏋️' });
+      if (next.length > 6) return toast('Keep at least 1 rest day a week.', { icon: '🌙' });
+      sel = order.filter((x) => next.includes(x));
+      await st.saveSettings({ strengthDays: sel });
+      toast(`Lifting ${sel.length}×/week: ${sel.map((x) => DOW[x]).join(', ')}`, { icon: '🏋️' }); draw();
+    } }, DOW[d].slice(0, 3)))),
+    h('div.faint', { style: { fontSize: '12.5px' } }, `${sel.length} days a week · ${sel.map((x) => DOW[x].slice(0, 3)).join(' / ')}`));
+  draw(); return wrap;
+}
+
 // ---------- your split ----------
 function program(root, s) {
   const d = today(); const sess = buildSession(d, s); const ph = phaseFor(d, s);
   root.append(h('div.card', h('h3', 'Your split'), h('p.muted', `${s.strengthDays.length} lifting days a week (${s.strengthDays.map((x) => DOW[x]).join(', ')}). The days rotate in this order, so a missed day never skips a workout:`),
     h('div.list', sess.rotation.map((n, i) => h('div.li', h('span.chip', `${i + 1}`), h('div.grow', h('b', n)), i === sess.tplIndex ? chip('next', 'on') : null))),
-    h('p.faint', { style: { fontSize: '13px' } }, '3 days fits best around school and 3 hoops days. 4 days (Upper/Lower) builds a bit faster if you have the time. On the school team in season it drops to 2 short full-body days automatically.'),
-    h('div.row', [[[1, 3, 5], '3 days · Mon/Wed/Fri'], [[1, 2, 4, 5], '4 days · Mon/Tue/Thu/Fri'], [[1, 4], '2 days · Mon/Thu']].map(([days, label]) => h(`button.btn.sm${JSON.stringify(days) === JSON.stringify(s.strengthDays) ? '.primary' : ''}`, { onclick: async () => { await st.saveSettings({ strengthDays: days }); toast(`Split updated: ${label}`, { icon: '🏋️' }); } }, label)))));
+    h('p.faint', { style: { fontSize: '13px' } }, 'Tap the days you lift. 2 days = full body, 3 = Lower/Upper/Full, 4 = Upper/Lower twice, 5 = Push/Pull/Legs + Upper/Lower. On the school team in season it drops to 2 short full-body days automatically.'),
+    liftDaysPicker(s)));
   root.append(h('div.card', { style: { marginTop: '12px' } }, h('h3', 'What the workout types mean'),
     h('div.list', Object.values(STYLES).map((x) => h('div.li', h('span', x.icon), h('div.grow', h('b', x.label), h('div.muted', { style: { fontSize: '13px' } }, x.guide(ph))))))));
   root.append(h('div.card', { style: { marginTop: '12px' } }, h('h3', 'Why this split'), h('ul.muted', { style: { fontSize: '13.5px' } },

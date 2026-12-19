@@ -7,6 +7,7 @@ import { FINALS } from './data-school.js';
 import { MEALS, MEAL } from './data-meals.js';
 import { PERIODIC, adapaleneSchedule, POSTURE_ROUTINE } from './data-care.js';
 import { EX } from './data-exercises.js';
+import { GLOW_AM, GLOW_PM, whitenActive, glowRoutine } from './data-glow.js';
 import * as M from './eng-metrics.js';
 import { buildSession, recoverySession, phaseFor, inSeason } from './eng-strength.js';
 import { buildHoopsSession } from './eng-hoops.js';
@@ -159,7 +160,7 @@ export function planDay(date, opts = {}) {
 
   // morning
   const ade = careFor(date);
-  fixed.push(B('am-care', 'Morning routine', 'care', wake + 5, wake + 20, 'care', `Skincare: cleanse → ${s.usesBP ? 'benzoyl peroxide → ' : ''}moisturizer → SPF 30+. Brush 2 min.${ci?.sleepH != null && ci.sleepH < 7 ? ' Puffy eyes? 2-min cool compress (optional).' : ''}`, { checklist: 'skin-am' }));
+  fixed.push(B('am-care', 'Morning routine', 'care', wake + 5, wake + 20, 'care', `Skincare: cleanse → ${s.usesBP ? 'benzoyl peroxide → ' : ''}moisturizer → SPF 30+. ${GLOW_AM}.${ci?.sleepH != null && ci.sleepH < 7 ? ' Puffy eyes? 2-min cool compress (optional).' : ''}`, { checklist: 'skin-am' }));
   fixed.push(B('breakfast', 'Breakfast', 'meal', wake + 20, wake + 40, 'nutrition'));
   if (bell) {
     const sStart = toMin(bell.start), sEnd = toMin(bell.end);
@@ -171,7 +172,8 @@ export function planDay(date, opts = {}) {
     fixed.push(B('lunch', 'Lunch', 'meal', 12 * 60 + 30, 13 * 60, 'nutrition'));
   }
   fixed.push(B('dinner', 'Dinner', 'meal', 18 * 60 + 30, 19 * 60, 'nutrition'));
-  fixed.push(B('pm-care', 'Evening care', 'care', bed - 35, bed - 20, 'care', `Cleanse → ${ade.useTonight ? 'adapalene (pea-size) → ' : ''}moisturizer. Brush + floss.${ade.adapalene.every ? ` Adapalene: ${ade.adapalene.freq}.` : ''}`, { checklist: 'skin-pm' }));
+  fixed.push(B('pm-care', 'Evening care', 'care', bed - 35, bed - 20, 'care', `Cleanse → ${ade.useTonight ? 'adapalene (pea-size) → ' : ''}moisturizer. ${GLOW_PM}.${ade.adapalene.every ? ` Adapalene: ${ade.adapalene.freq}.` : ''}`, { checklist: 'skin-pm' }));
+  if (whitenActive(date) && mode !== 'vacation') { const wc = whitenActive(date); fixed.push(B('whiten', 'Whitening strip 😁', 'care', bed - 65, bed - 35, 'care', `Night ${diffDays(wc[0], date) + 1} of 14. Strip on dry teeth for the time on the box (usually 30 min) — homework or chill meanwhile. Brush after. Teeth sensitive? Skip a night or stop; tell your dentist.`, { passive: false })); }
   fixed.push(B('wind-down', 'Wind down · screens off', 'recovery', bed - 20, bed, 'recovery', 'Dim lights, phone across the room. Consistent bedtime = better sleep, mood, and shooting.'));
 
   // user events & team practice
@@ -220,7 +222,7 @@ export function planDay(date, opts = {}) {
     hoops = buildHoopsSession(date, s, { minutes: mode === 'recovery' ? 20 : short ? 40 : null, noJumps: noJumps || mode === 'recovery' || upperOnly, focus: mode === 'recovery' ? 'shooting' : null });
     flex.push({ key: 'hoops', title: `Basketball · ${hoops.label}`, cat: 'hoops', dur: hoops.minutes, coach: 'hoops', win: [bell ? toMin(bell.end) + s.commuteMin + 15 : wake + 90, Math.min(bed - 60, 21 * 60)], prefer: 'early', prio: 4, session: hoops, optional: mode === 'exam' || mode === 'recovery' || streak >= 5 });
   }
-  if (mode !== 'ski' && mode !== 'vacation') flex.push({ key: 'posture', title: 'Posture & neck routine', cat: 'care', dur: 8, coach: 'care', win: [wake + 30, bed - 40], prefer: 'late', prio: 6, detail: POSTURE_ROUTINE.map((p) => `${EX[p.ex]?.name}: ${p.dose}`).join(' · ') });
+  if (mode !== 'ski' && mode !== 'vacation') flex.push({ key: 'posture', title: '✨ Glow-up routine', cat: 'care', dur: 10, coach: 'care', win: [wake + 30, bed - 40], prefer: 'late', prio: 5.5, detail: glowRoutine(isStrDay && !!session).map((p) => `${p.t}: ${p.d}`).join(' · ') });
 
   // study
   const capKey = mode === 'exam' ? 'exam' : mode === 'break' || mode === 'vacation' || mode === 'ski' ? 'break' : bell ? 'school' : 'weekend';

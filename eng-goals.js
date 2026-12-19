@@ -28,6 +28,12 @@ export const METRICS = {
   weekcheck: { label: 'Weekly check-in done', unit: '', get: () => (db.get(`week:${weekStart(today())}`)?.checked ? 1 : 0) },
   baseline_lifts: { label: 'Main lifts with a starting max', unit: '', get: () => ['bench', 'back-squat', 'deadlift'].filter((id) => M.bestE1RM(id)).length },
   bodyweight: { label: 'Body weight (latest weigh-in)', unit: ' lb', get: () => { const w = db.byDate('weigh').pop(); return w ? +w.lb : null; } },
+  glow_week: { label: 'Glow-up routine (last 7 days)', unit: '%', get: () => { let n = 0; for (let i = 0; i < 7; i++) if (st.status(addDays(today(), -i), 'posture')?.state === 'done') n++; return Math.round((n / 7) * 100); } },
+  glow_month: { label: 'Glow-up routine (last 30 days)', unit: '%', get: () => { let n = 0; for (let i = 0; i < 30; i++) if (st.status(addDays(today(), -i), 'posture')?.state === 'done') n++; return Math.round((n / 30) * 100); } },
+  skin_rating: { label: 'Skin rating (avg of last 4 weekly checks)', unit: '/5', get: () => { const w = db.byDate('week').filter((x) => x.skin).slice(-4); return w.length ? round(sum(w.map((x) => x.skin)) / w.length, 1) : null; } },
+  waist: { label: 'Waist (latest)', unit: ' in', lower: true, get: () => { const m = db.byDate('measure').filter((x) => x.waist).pop(); return m ? +m.waist : null; } },
+  neck: { label: 'Neck (latest)', unit: ' in', get: () => { const m = db.byDate('measure').filter((x) => x.neck).pop(); return m ? +m.neck : null; } },
+  arm: { label: 'Flexed arm (latest)', unit: ' in', get: () => { const m = db.byDate('measure').filter((x) => x.arm).pop(); return m ? +m.arm : null; } },
   confidence: { label: 'Confidence (avg self-rating, 14 days)', unit: '/5', get: () => { const v = db.all('checkin', (c) => c.date >= addDays(today(), -13) && c.confidence).map((c) => +c.confidence); return v.length ? round(sum(v) / v.length, 1) : null; } },
 };
 // Averages can't be "achieved" from one or two entries: require enough history before a goal counts as done.
@@ -36,6 +42,8 @@ const spanDays = (type) => { const f = firstLog(type); return f ? diffDays(f, to
 METRICS.sleep_week.ready = () => db.all('checkin', (c) => c.date >= addDays(today(), -6) && c.sleepH != null).length >= 5;
 METRICS.skin_week.ready = () => spanDays('skin') >= 7;
 METRICS.skin_month.ready = () => spanDays('skin') >= 30;
+METRICS.skin_rating.ready = () => db.all('week', (x) => x.skin).length >= 4;
+METRICS.glow_month.ready = () => spanDays('status') >= 30;
 METRICS.confidence.ready = () => db.all('checkin', (c) => c.date >= addDays(today(), -13) && c.confidence).length >= 5;
 export const liftMetric = (exId) => ({ label: `${EX[exId]?.name} est. 1RM`, unit: 'lb', get: () => M.bestE1RM(exId) || null });
 export function metricDef(key) { return key?.startsWith('e1rm:') ? liftMetric(key.slice(5)) : METRICS[key]; }
@@ -122,6 +130,7 @@ export function weeklyGoalsFor(ws) {
   const ftT = lastFT ? (lastFT.status === 'done' ? Math.min(300, lastFT.target + 25) : Math.max(75, lastFT.target - 25)) : 100;
   out.push(Q('Basketball', `Shoot & log ${ftT} free throws`, 'ft_att_week', ftT, 100));
   out.push(Q('Skin', 'Skincare AM + PM on 6 of 7 days', 'skin_week', 85, 100));
+  out.push(Q('Glow-up', 'Glow-up routine on 6 of 7 days', 'glow_week', 85, 100));
   if (db.all('class').length) out.push(Q('School', 'Log 150 focused study minutes', 'study_week', 150, 100));
   out.push(Q('Check-in', 'Weekly check-in: weigh-in + skin check', 'weekcheck', 1, 100));
   return out;
@@ -142,7 +151,27 @@ async function newWeek(ws) {
   if (pq.length) { const rec = db.get(`week:${pws}`) || { id: `week:${pws}`, type: 'week', ws: pws }; const perfect = pq.every((g) => g.status === 'done'); if (rec.perfect !== perfect || !rec.closed) { rec.perfect = perfect; rec.closed = true; await db.put(rec); } }
   await db.putMany(weeklyGoalsFor(ws));
 }
+async function longGoals() {
+  if (db.kv('glowGoals')) return;
+  const D = TARGET_DATE; const G = (area, title, metric, target, extra = {}) => ({ type: 'goal', level: 'long', area, title, metric, target, due: D, status: 'active', auto: true, ...extra });
+  await db.putMany([
+    G('Glow-up', 'Glow-up routine 80%+ of days (30-day avg)', 'glow_month', 80, { why: 'Posture, neck and the daily routine only work if they are daily.' }),
+    G('Skin', 'Clear skin: weekly skin rating averages 4.5+ (mostly clear → clear)', 'skin_rating', 4.5, { why: 'Rated by you in the mirror at each weekly check-in.' }),
+  ]);
+  await db.setKV('glowGoals', true);
+}
+async function liftGoals() {
+  const prs = M.prs();
+  for (const id of ['bench', 'back-squat', 'deadlift']) {
+    if (!prs[id] || db.all('goal', (g) => g.level === 'long' && g.metric === `e1rm:${id}` && ['active', 'proposed', 'done'].includes(g.status)).length) continue;
+    const b = prs[id].e1rm; const target = Math.round((b * 1.3) / 5) * 5;
+    await db.put({ type: 'goal', level: 'long', area: 'Strength', title: `${(EX[id]?.name || id).replace(/ \(.*\)/, '').replace('Barbell ', '')}: ${Math.round(b)} → ${target} lb est. max by Oct 31`, metric: `e1rm:${id}`, baseline: round(b, 1), target, due: TARGET_DATE, status: 'active', auto: true, why: 'About 30% stronger in 10 months is a big but realistic jump for a teen lifting 4×/week.' });
+  }
+  const lw = db.byDate('weigh').pop();
+  if (lw && !db.all('goal', (g) => g.level === 'long' && g.metric === 'bodyweight').length) await db.put({ type: 'goal', level: 'long', area: 'Body', title: `Lean gain to ${Math.round(+lw.lb + 12)} lb by Oct 31`, metric: 'bodyweight', baseline: +lw.lb, target: Math.round(+lw.lb + 12), due: TARGET_DATE, status: 'active', auto: true, why: '~1 lb a month of mostly muscle while you\'re still growing. Watch your waist measurement so it\'s muscle, not fat.' });
+}
 async function bodyGoal() {
+  await longGoals(); await liftGoals();
   // monthly body-weight milestone once you've weighed in
   const lw = db.byDate('weigh').pop();
   if (lw && !db.all('goal', (g) => g.metric === 'bodyweight' && ['active', 'proposed'].includes(g.status)).length) {

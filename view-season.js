@@ -31,7 +31,9 @@ export function checkinDue() {
 export function weeklyCheckin(ws = weekStart(today())) {
   const before = G.player();
   const lastW = G.latestWeight(); const prev = db.get(`week:${addDays(ws, -7)}`);
-  const v = { lb: lastW ?? st.settings().weightLb ?? '', skin: null, win: '' };
+  const v = { lb: lastW ?? st.settings().weightLb ?? '', skin: null, win: '', waist: '', neck: '', arm: '' };
+  const lastM = db.byDate('measure').pop(); const mDue = !lastM || diffDays(lastM.date, today()) >= 25;
+  const mIn = (k, label) => h('label.field', label, h('input', { type: 'number', inputmode: 'decimal', step: '0.25', placeholder: lastM?.[k] ? `last: ${lastM[k]}` : 'inches', oninput: (e) => (v[k] = e.target.value) }));
   const skinRow = h('div.skin-scale');
   const drawSkin = () => skinRow.replaceChildren(...G.SKIN_SCALE.map(([n, e, l]) => h(`button.skin-btn${v.skin === n ? '.on' : ''}`, { onclick: () => { v.skin = n; drawSkin(); } }, h('span', e), h('small', l))));
   drawSkin();
@@ -39,11 +41,15 @@ export function weeklyCheckin(ws = weekStart(today())) {
     h('p.muted', '1 minute. This is what your progress log is built from.'),
     h('label.field', 'Body weight (lb) — morning, after the bathroom, before eating', h('input', { type: 'number', inputmode: 'decimal', step: '0.1', value: v.lb, oninput: (e) => (v.lb = e.target.value) })),
     h('div.field', h('span', `Skin this week (look in the mirror)${prev?.skin ? ` · last week: ${G.SKIN_SCALE[prev.skin - 1][1]}` : ''}`), skinRow),
+    h('details', mDue ? { open: true } : {}, h('summary', { style: { cursor: 'pointer', fontWeight: 600 } }, mDue ? '📏 Monthly measurements (due — tape measure, 1 min)' : '📏 Measurements (optional — monthly is enough)'),
+      h('div.grid3', { style: { display: 'grid', gridTemplateColumns: 'repeat(3,1fr)', gap: '8px', marginTop: '8px' } }, mIn('waist', 'Waist at belly button'), mIn('neck', 'Neck'), mIn('arm', 'Flexed arm')),
+      h('div.faint', { style: { fontSize: '12px' } }, 'Weight going up + waist staying flat = muscle. That\'s the goal.')),
     h('label.field', 'Biggest win this week (optional)', h('input', { value: v.win, placeholder: 'e.g. hit 155 on bench, made 8/10 FTs', oninput: (e) => (v.win = e.target.value) }))),
   { foot: [h('button.btn.primary', { onclick: async () => {
     if (!v.skin) return toast('Tap how your skin looks this week.', { icon: '🪞' });
     const d = today();
     if (+v.lb > 0) { await db.put({ id: `weigh:${d}`, type: 'weigh', date: d, lb: +v.lb }); await st.saveSettings({ weightLb: +v.lb }); }
+    if (+v.waist || +v.neck || +v.arm) await db.put({ id: `measure:${d}`, type: 'measure', date: d, waist: +v.waist || null, neck: +v.neck || null, arm: +v.arm || null });
     const rec = db.get(`week:${ws}`) || { id: `week:${ws}`, type: 'week', ws };
     Object.assign(rec, { date: d, skin: v.skin, win: v.win, weight: +v.lb || null, checked: true });
     await db.put(rec); await snapshotGoals();
