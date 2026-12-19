@@ -110,7 +110,19 @@ async function boot() {
   }
   // re-evaluate goals & achievements shortly after any logged data changes
   let hk = null, busy = false;
-  db.onChange(() => { clearTimeout(hk); hk = setTimeout(async () => { if (busy) return; busy = true; try { await updateCounters(); await snapshotGoals(); await checkAchievements(); } finally { busy = false; } }, 1500); });
+  db.onChange(() => { clearTimeout(hk); hk = setTimeout(async () => { if (busy) return; busy = true; try { await updateCounters(); await snapshotGoals(); await checkAchievements(); await xpCheck(); } finally { busy = false; } }, 1500); });
   setInterval(() => checkAchievements(), 120000);
+}
+// XP pop-ups: compare recomputed XP to the last value you saw.
+async function xpCheck() {
+  const G = await import('./eng-game.js');
+  const p = G.player(); const seen = db.kv('xpSeen');
+  if (seen == null) { await db.setKV('xpSeen', p.xp); return; }
+  if (p.xp === seen) return;
+  await db.setKV('xpSeen', p.xp);
+  if (p.xp < seen) return; // something was undone — no pop-up
+  const before = G.levelFor(seen);
+  if (p.level > before.level) toast(`LEVEL UP! Level ${p.level} · ${p.icon} ${p.rank}`, { icon: '⬆️', cls: 'ach', ms: 7000 });
+  else toast(`+${p.xp - seen} XP · ${p.into}/${p.need} to level ${p.level + 1}`, { icon: '✨', ms: 2500 });
 }
 boot().catch((e) => { console.error(e); $('#main').replaceChildren(h('div.card', h('h3', 'Could not start'), h('p', 'Storage may be blocked (private browsing?).'), h('pre.code', String(e)))); });

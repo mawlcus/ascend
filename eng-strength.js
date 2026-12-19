@@ -48,6 +48,37 @@ export const STYLES = {
   power: { label: 'Power + Plyo', icon: '⚡', guide: () => 'Jumps first: 4–5 sets × 3–5 max-effort jumps, full rest. Then 3 sets × 3–5 fast reps at moderate weight. Quality over fatigue.', min: 50 },
   maintain: { label: 'In-season', icon: '🏀', guide: () => '2–3 sets × 4–8 reps · no max attempts · 30–45 min total · keep strength, stay fresh for games', min: 40 },
 };
+// Each 4-week block runs Build → Push → Peak (PR week) → Deload, so no two weeks are the same.
+export const STAGES = [
+  { key: 'build', label: 'Build week', icon: '🧱', note: 'Settle in: smooth reps, weights you own.' },
+  { key: 'push', label: 'Push week', icon: '📈', note: 'Add weight or a rep vs last week on every main lift.' },
+  { key: 'peak', label: 'PR week', icon: '🏆', note: 'Heaviest week of the block — go for new personal records.' },
+  { key: 'deload', label: 'Deload week', icon: '🌊', note: 'Light week so your body catches up. Progress shows next block.' },
+];
+const RX = {
+  heavy: [(f) => (f ? '3 × 8 on your main lifts · rest 2 min · finish each set with 2 reps left' : '4 × 6 · rest 2–3 min · 2 reps left in the tank'),
+    (f) => (f ? '4 × 6 · add 5 lb to last week · rest 2 min' : '5 × 5 · add 5 lb (upper) / 10 lb (lower) to last week · rest 2–3 min'),
+    (f) => (f ? '4 × 5 · beat your best set from this block · perfect form only' : 'Work up to a heavy set of 3 (PR attempt, solid form), then 2 × 5 at −15%'),
+    () => '3 × 5 at ~70% of your top weight · easy and fast'],
+  hyper: [() => '3 × 12 · rest 60–90 s · last set 1–2 reps from failure', () => '4 × 10 · rest 75 s · go a little heavier than last week',
+    () => '4 × 8 + 1 drop set on the last exercise · last set to failure', () => '2 × 10 · light, focus on the squeeze'],
+  power: [() => 'Jumps 4 × 5, then lifts 3 × 5 fast at ~60%', () => 'Jumps 5 × 4, then lifts 4 × 4 fast at ~65%',
+    () => 'Test day: measure your vertical, then 6 × 3 max-height jumps and 4 × 3 fast at ~70%', () => 'Jumps 3 × 3 easy, lifts 2 × 3 light'],
+  maintain: [() => '3 × 6 · no max attempts', () => '3 × 5 · a bit heavier than last week', () => '2 × 4 heavy-ish (not a max) · stay sharp for games', () => '2 × 5 light · fresh legs'],
+};
+// A new twist every 4-week block keeps the program fresh across the year.
+export const TWISTS = [
+  'Twist: pause 1 second at the bottom of your first lift.',
+  'Twist: slow 3-second lowering on every rep of your first two lifts.',
+  'Twist: swap your main lift for a variation (incline for flat bench, front squat for back squat, trap-bar for deadlift).',
+  'Twist: add one single-arm or single-leg lift to every workout.',
+  'Twist: finish with a 2-round superset (arms on upper days, calves + core on lower days).',
+  'Twist: after your last heavy set, do one back-off set at −20% for max reps (log it — it counts for PRs).',
+  'Twist: cluster sets on your first lift — 20 s rest in the middle of each set so you can go heavier.',
+];
+const PLYO = { foundation: 'pogo hops + broad jumps (low impact)', strength: 'box jumps + broad jumps', build: 'box jumps + lateral bounds', power: 'approach jumps + low depth jumps', athletic: 'approach jumps + reactive hops + lateral bounds', peak: 'approach jumps + quick reactive hops', maintain: 'a few approach jumps' };
+export const blockIndex = (date) => Math.max(0, Math.floor(diffDays('2026-12-01', date) / 28));
+
 const REGION = { upper: 'Upper', lower: 'Lower', full: 'Full Body', push: 'Push', pull: 'Pull', legs: 'Legs' };
 // Suggested main lifts for each region (just suggestions — log whatever you actually do).
 export const REGION_LIFTS = {
@@ -135,14 +166,18 @@ export function buildSession(date, s, opts = {}) {
   const notes = [];
   if (opts.upperOnly && region !== 'upper' && region !== 'push' && region !== 'pull') { region = 'upper'; plyo = false; if (style === 'power') style = 'hyper'; notes.push('Upper body only today (legs need to recover).'); }
   if (opts.noLowerPlyo && (plyo || style === 'power')) { plyo = false; if (style === 'power') style = 'hyper'; notes.push('No jumps today — legs are tired from skiing/games or low readiness.'); }
-  if (phase.deload) notes.push('Light week (every 4th week): do one set less of everything and keep it easy.');
   if (opts.volumeCut) notes.push(`Go lighter today: one set less per lift, nothing to failure (${opts.volumeCut}).`);
   const st = STYLES[style];
+  const stageI = (phase.week - 1) % 4; const stage = STAGES[stageI];
+  const bi = blockIndex(date); const twist = stageI === 3 ? null : TWISTS[bi % TWISTS.length];
   const name = `${REGION[region]} · ${st.label}${plyo && style !== 'power' ? ' + Plyo' : ''}`;
-  let guide = st.guide(phase);
-  if (plyo && style !== 'power') guide = `Start with 3–4 sets × 3–5 jumps (box jumps, broad jumps, approach jumps), full rest. Then: ${guide}`;
-  const estMin = Math.max(30, st.min - (opts.volumeCut || phase.deload ? 10 : 0));
-  return { name, region, style, icon: st.icon, plyo: !!plyo, guide, lifts: REGION_LIFTS[region], phase, slots: [], estMin, notes, tplIndex: done % rot.length, tplCount: rot.length, rotation: rot.map((d) => { const [r, sy, pl] = tweak(d, phase); return `${REGION[r]} · ${STYLES[sy].label}${pl && sy !== 'power' ? ' + Plyo' : ''}`; }) };
+  let guide = RX[style][stageI](phase.id === 'foundation');
+  const jumps = PLYO[phase.id] || PLYO.strength;
+  if (style === 'power') guide = `${guide} · jumps: ${jumps}`;
+  else if (plyo) guide = `Jumps first: 3–4 × 3–5 ${jumps}, full rest. Then ${guide}`;
+  if (stageI === 2 && style !== 'maintain' && !opts.volumeCut) notes.push('🏆 PR week: log your top sets — new records earn bonus XP.');
+  const estMin = Math.max(30, st.min - (opts.volumeCut || stageI === 3 ? 10 : 0));
+  return { name, region, style, icon: st.icon, plyo: !!plyo, guide, stage, stageI, twist, block: bi + 1, lifts: REGION_LIFTS[region], phase, slots: [], estMin, notes, tplIndex: done % rot.length, tplCount: rot.length, rotation: rot.map((d) => { const [r, sy, pl] = tweak(d, phase); return `${REGION[r]} · ${STYLES[sy].label}${pl && sy !== 'power' ? ' + Plyo' : ''}`; }) };
 }
 
 // Old exercise-by-exercise builder (kept for reference/compat; no longer used by the planner).

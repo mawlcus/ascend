@@ -10,6 +10,7 @@ import { morningCheckin, eveningReview, rescheduleModal, adjCard, eventEditor } 
 import { modePicker, onboardingCard } from './view-today.js';
 import { exportBlock, exportEvent } from './ics.js';
 import { EX } from './data-exercises.js';
+import { levelChip, checkinDue, weeklyCheckin } from './view-season.js';
 import { go, refresh } from './app.js';
 
 const ICON = { training: '🏋️', hoops: '🏀', study: '📘', care: '🧴', meal: '🍽️', recovery: '🌙', school: '🏫', travel: '🚗', free: '🎮', review: '🧭', sleep: '😴', ski: '🎿', practice: '🏀', game: '🏀', friends: '🧑‍🤝‍🧑', family: '🏠', gaming: '🎮', appointment: '🩺', grooming: '💈', vacation: '✈️' };
@@ -53,7 +54,10 @@ export async function render(root) {
     h('button.mode-pill', { onclick: () => modePicker(d, p), 'aria-label': 'Change day type' }, `${st.MODES[p.mode].icon} ${st.MODES[p.mode].label}`)));
   root.append(h('div.day-progress', h('div.row', h('b', `${ld.doneCount} of ${ld.totalAct} done`), h('span.faint', ld.minsLeft ? ` · ${dur(ld.minsLeft)} of tasks left` : ' · nothing left 🎉'), h('div.grow'), waterBtn(d, p.nutrition.water)), pbar(pct)));
 
+  root.append(levelChip());
   if (!s.onboarded) root.append(onboardingCard(s));
+  const wkDue = s.onboarded ? checkinDue() : null;
+  if (wkDue) root.append(h('button.prompt', { onclick: () => weeklyCheckin(wkDue) }, h('span', '⚖️'), h('div.grow', h('b', 'Weekly check-in + report card'), h('div.faint', '1 min: weigh-in, skin check, see your XP and quests (+100 XP)')), h('span.chev', '›')));
 
   // ---- prompts that only appear when relevant ----
   if (!p.checkin && hr < 14 && s.onboarded) root.append(h('button.prompt', { onclick: () => morningCheckin(d) }, h('span', '🌅'), h('div.grow', h('b', 'How did you sleep?'), h('div.faint', '30-second check-in — your workout adjusts to how you feel')), h('span.chev', '›')));

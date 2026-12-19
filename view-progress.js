@@ -7,6 +7,7 @@ import { EX } from './data-exercises.js';
 import { lineChart, barChart, heatmap } from './charts.js';
 import { goalProgress } from './eng-goals.js';
 import { go } from './app.js';
+import { seasonSection } from './view-season.js';
 
 const RANGES = { week: 7, month: 30, quarter: 91, life: null };
 
@@ -15,8 +16,10 @@ export async function render(root, [range = db.kv('progRange', 'month')]) {
   const allDates = [...db.all('workout'), ...db.all('shot'), ...db.all('checkin'), ...db.all('skin'), ...db.all('grade'), ...db.all('test')].map((x) => x.date).filter(Boolean).sort();
   const from = RANGES[range] ? addDays(d, -(RANGES[range] - 1)) : (allDates[0] || addDays(d, -29));
   const inR = (x) => x.date >= from && x.date <= d;
-  root.append(h('div.topbar', h('div.grow', h('h1', 'Progress'), h('div.sub', 'Everything here comes from what you logged. No predictions, no invented numbers.')), seg([['week', 'Week'], ['month', 'Month'], ['quarter', 'Quarter'], ['life', 'Lifetime']], range, (v) => { db.setKV('progRange', v); go(`progress/${v}`); })));
+  root.append(h('div.topbar', h('div.grow', h('h1', 'Progress'), h('div.sub', 'Your season: level, quests, and everything you logged.')), seg([['week', 'Week'], ['month', 'Month'], ['quarter', 'Quarter'], ['life', 'Lifetime']], range, (v) => { db.setKV('progRange', v); go(`progress/${v}`); })));
 
+  seasonSection(root);
+  root.append(h('div.sec-title', { style: { marginTop: '6px' } }, 'All your stats'));
   const ft = M.shootPct('ft', from, d); const sl = M.sleepAvg(from, d); const skin = M.skinConsistency(from, d); const sessions = M.workoutsBetween(from, d).length + db.all('hoops', inR).length;
   root.append(h('div.kpis', { style: { marginBottom: '14px' } }, kpi('Training sessions', sessions), kpi('FT%', ft.att ? `${ft.pct}%` : '–', { text: `${ft.made}/${ft.att}` }), kpi('Avg sleep', sl ? `${sl} h` : '–'), kpi('Skincare', skin != null ? `${skin}%` : '–'), kpi('Study', `${M.studyMinutes(from, d)} min`), kpi('Goals done', db.all('goal', (g) => g.doneDate >= from).length)));
 

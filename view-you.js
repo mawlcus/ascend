@@ -44,6 +44,7 @@ export function openLog() {
       item('📅', 'Event / plans', async () => (await import('./view-shared.js')).eventEditor({}, d)),
       item('🌅', 'Check-in', async () => (await import('./view-shared.js')).morningCheckin(d)),
       item('📏', 'Jump / sprint test', () => go('hoops/athletic')),
+      item('⚖️', 'Weekly check-in', async () => (await import('./view-season.js')).weeklyCheckin()),
       item('💧', 'Water +1', () => db.setKV('water', { ...db.kv('water', {}), [d]: (db.kv('water', {})[d] || 0) + 1 })),
       item('🌙', 'Evening review', async () => (await import('./view-shared.js')).eveningReview(d))));
   });

@@ -41,7 +41,10 @@ function lifts(root, s) {
     root.append(h('div.now-card.cat-training',
       h('div.now-label', h('span.dot'), blk?.status === 'done' ? 'DONE TODAY ✓' : 'TODAY\'S WORKOUT'),
       h('div.now-title', h('span.now-ico', sess.icon), sess.name),
-      h('div.now-sub', sess.guide),
+      h('div.chips', { style: { marginBottom: '8px' } }, chip(`${sess.stage.icon} ${sess.stage.label}`, 'on'), chip(`Block ${sess.block} · week ${sess.stageI + 1}/4`)),
+      h('div.now-sub', h('b', sess.guide)),
+      h('div.now-sub', sess.stage.note),
+      sess.twist ? h('div.now-sub', '🔀 ', sess.twist) : null,
       sess.notes.length ? h('div.now-sub', '🧭 ', sess.notes.join(' ')) : null,
       h('div.now-sub', h('b', 'Good lifts for today: '), sess.lifts.map((id) => EX[id]?.name.replace(/ \(.*\)/, '')).join(', '), h('span.faint', ' — or anything similar you like.')),
       h('div.now-actions', h('button.btn.primary.big', { onclick: () => go(`train/session/${d}`) }, blk?.status === 'done' ? 'View / edit log' : 'Log workout'))));
@@ -117,7 +120,8 @@ function session(root, date, s) {
   const pending = sessionStorage.getItem('addLift'); if (pending) { sessionStorage.removeItem('addLift'); if (!log.exercises.some((x) => x.exId === pending)) log.exercises.push({ exId: pending, sets: [{ load: '', reps: '' }] }); }
   root.append(h('div.card', { style: { marginBottom: '12px' } },
     h('div.row', h('h3.grow', `${sess.icon} ${planned ? sess.name : 'Extra workout'}`), h('input', { type: 'date', value: date, style: { width: 'auto' }, onchange: (e) => go(`train/session/${e.target.value}`) })),
-    h('p.muted', { style: { fontSize: '13.5px', margin: '6px 0 0' } }, planned ? sess.guide : 'Not a planned lifting day — log whatever you did.'),
+    h('p.muted', { style: { fontSize: '13.5px', margin: '6px 0 0' } }, planned ? `${sess.stage.icon} ${sess.stage.label} · ${sess.guide}` : 'Not a planned lifting day — log whatever you did.'),
+    planned && sess.twist ? h('p.faint', { style: { fontSize: '13px', margin: '4px 0 0' } }, '🔀 ', sess.twist) : null,
     sess.notes?.length && planned ? h('p.faint', { style: { fontSize: '13px' } }, sess.notes.join(' ')) : null));
 
   const list = h('div.stack');

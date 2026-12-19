@@ -408,3 +408,47 @@ ol.steps { padding-left: 20px; margin: 6px 0; } ol.steps li { margin: 4px 0; }
 .add-chip { cursor: pointer; border: 1px solid var(--line2); background: var(--raise); color: var(--text); font: inherit; font-size: 13px; }
 .more-row { font-size: 13.5px; padding: 6px 2px 20px; }
 .more-row a { color: var(--accent); text-decoration: none; }
+/* v2.2 season / game */
+.lvl-chip { display: flex; align-items: center; gap: 10px; width: 100%; padding: 9px 12px; margin-bottom: 12px; border-radius: 14px; border: 1px solid var(--line); background: var(--card); color: var(--text); cursor: pointer; font: inherit; text-align: left; }
+.lvl-badge { font-size: 22px; }
+.lvl-top { font-size: 13.5px; }
+.lvl-top span { color: var(--muted); }
+.lvl-top .streak { color: var(--warn); font-weight: 700; }
+.lvl-bar { height: 6px; border-radius: 6px; background: var(--line2); overflow: hidden; margin-top: 4px; }
+.lvl-bar i { display: block; height: 100%; border-radius: 6px; background: linear-gradient(90deg, var(--accent), var(--accent2)); transition: width .8s var(--ease); }
+.lvl-bar.big { height: 10px; margin: 6px 0; }
+.lvl-xp { font-size: 11.5px; white-space: nowrap; }
+.player-card { display: flex; align-items: center; gap: 14px; padding: 16px; margin-bottom: 14px; border-radius: 20px; background: linear-gradient(140deg, color-mix(in srgb, var(--accent) 28%, var(--card-solid)), var(--card-solid) 75%); border: 1px solid color-mix(in srgb, var(--accent) 45%, transparent); flex-wrap: wrap; }
+.pc-badge { font-size: 40px; width: 62px; height: 62px; display: grid; place-items: center; border-radius: 18px; background: var(--raise); }
+.pc-rank { font-size: 18px; font-weight: 780; }
+.pc-stats { display: flex; gap: 16px; }
+.pc-stats div { display: flex; flex-direction: column; align-items: center; }
+.pc-stats b { font-size: 18px; } .pc-stats small { color: var(--muted); font-size: 11.5px; }
+.quest { display: flex; align-items: center; gap: 10px; padding: 9px 0; border-top: 1px solid var(--line); }
+.quest .q-title { font-weight: 620; font-size: 14px; margin-bottom: 4px; }
+.quest.done .q-title { color: var(--muted); }
+.q-ico { font-size: 18px; }
+.q-xp { font-weight: 750; font-size: 12.5px; color: var(--accent2); white-space: nowrap; }
+.skin-scale { display: grid; grid-template-columns: repeat(5, 1fr); gap: 6px; margin-top: 6px; }
+.skin-btn { display: flex; flex-direction: column; align-items: center; gap: 2px; padding: 8px 2px; border-radius: 12px; border: 1px solid var(--line2); background: var(--raise); color: var(--text); cursor: pointer; font: inherit; }
+.skin-btn span { font-size: 24px; } .skin-btn small { font-size: 10.5px; color: var(--muted); text-align: center; line-height: 1.2; }
+.skin-btn.on { border-color: var(--accent); background: color-mix(in srgb, var(--accent) 18%, transparent); }
+.report-top { display: grid; grid-template-columns: repeat(4, 1fr); gap: 8px; text-align: center; }
+.report-top > div { padding: 10px 4px; border-radius: 12px; background: var(--raise); }
+.report-top .big { font-size: 22px; font-weight: 780; } .report-top small { color: var(--muted); font-size: 11.5px; }
+.levelup { text-align: center; font-weight: 800; font-size: 18px; padding: 12px; border-radius: 14px; background: linear-gradient(135deg, var(--accent), var(--accent2)); color: #fff; }
+.chapters { display: flex; flex-direction: column; gap: 4px; }
+.chapter { display: flex; gap: 12px; padding: 10px 6px; border-radius: 12px; }
+.chapter.now { background: color-mix(in srgb, var(--accent) 12%, transparent); }
+.chapter.done { opacity: .6; }
+.ch-num { width: 28px; height: 28px; flex: none; display: grid; place-items: center; border-radius: 50%; background: var(--raise); border: 1px solid var(--line2); font-weight: 700; font-size: 13px; }
+.chapter.now .ch-num { background: var(--accent); color: #fff; border-color: transparent; }
+.ch-title { font-weight: 680; display: flex; gap: 8px; align-items: center; flex-wrap: wrap; }
+.boss { font-size: 12.5px; margin-top: 4px; color: var(--muted); }
+.week-row { display: flex; align-items: center; gap: 10px; width: 100%; padding: 10px 2px; border: 0; border-top: 1px solid var(--line); background: none; color: var(--text); font: inherit; font-size: 13.5px; text-align: left; cursor: pointer; }
+.topbar .grow { flex: 1 1 220px; }
+@media (max-width: 600px) {
+  .player-card .grow { flex: 1 1 160px; }
+  .pc-badge { width: 52px; height: 52px; font-size: 32px; }
+  .pc-stats { width: 100%; justify-content: space-around; padding-top: 6px; border-top: 1px solid var(--line); }
+}

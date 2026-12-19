@@ -4,6 +4,7 @@ import * as st from './store.js';
 import { today, addDays, weekStart, diffDays, round, fmtDate, sum } from './util.js';
 import * as M from './eng-metrics.js';
 import { EX } from './data-exercises.js';
+import { phaseFor } from './eng-strength.js';
 
 export const TARGET_DATE = '2027-10-31';
 
@@ -24,6 +25,9 @@ export const METRICS = {
   gpa: { label: 'Estimated GPA', unit: '', get: () => M.gpa() },
   missing: { label: 'Missing assignments', unit: '', lower: true, get: () => M.missing().length },
   checkins_month: { label: 'Check-ins (30 days)', unit: '', get: () => db.all('checkin', (c) => c.date >= addDays(today(), -29)).length },
+  weekcheck: { label: 'Weekly check-in done', unit: '', get: () => (db.get(`week:${weekStart(today())}`)?.checked ? 1 : 0) },
+  baseline_lifts: { label: 'Main lifts with a starting max', unit: '', get: () => ['bench', 'back-squat', 'deadlift'].filter((id) => M.bestE1RM(id)).length },
+  bodyweight: { label: 'Body weight (latest weigh-in)', unit: ' lb', get: () => { const w = db.byDate('weigh').pop(); return w ? +w.lb : null; } },
   confidence: { label: 'Confidence (avg self-rating, 14 days)', unit: '/5', get: () => { const v = db.all('checkin', (c) => c.date >= addDays(today(), -13) && c.confidence).map((c) => +c.confidence); return v.length ? round(sum(v) / v.length, 1) : null; } },
 };
 // Averages can't be "achieved" from one or two entries: require enough history before a goal counts as done.
@@ -69,7 +73,7 @@ export async function snapshotGoals() {
 // When a goal finishes, the relevant coach proposes a harder follow-up goal.
 async function proposeNext(g) {
   const def = metricDef(g.metric); if (!def || g.metric === 'manual') return;
-  const step = { ft_pct: 5, three_pct: 3, vertical: 1.5, sprint: -0.1, agility: -0.1, skin_month: 5, sleep_week: 0.3, gpa: 0.1 }[g.metric] ?? (g.metric.startsWith('e1rm:') ? Math.max(5, Math.round(g.target * 0.07 / 5) * 5) : null);
+  const step = { bodyweight: 1.5, ft_pct: 5, three_pct: 3, vertical: 1.5, sprint: -0.1, agility: -0.1, skin_month: 5, sleep_week: 0.3, gpa: 0.1 }[g.metric] ?? (g.metric.startsWith('e1rm:') ? Math.max(5, Math.round(g.target * 0.07 / 5) * 5) : null);
   if (step == null || g.level === 'weekly') return;
   let target = round(g.target + step, 2);
   if (g.metric === 'ft_pct') target = Math.min(target, 90);
@@ -91,23 +95,60 @@ export function seedGoals() {
   ];
 }
 
+// ---------- weekly quests: real targets built from YOUR numbers, a little harder each week ----------
+const MAIN = ['bench', 'back-squat', 'deadlift', 'ohp', 'bb-row', 'pullup'];
 export function weeklyGoalsFor(ws) {
-  const s = st.settings();
-  return [
-    { type: 'goal', level: 'weekly', week: ws, area: 'Strength', title: `Complete ${s.strengthDays.length} strength sessions`, metric: 'workouts_week', target: s.strengthDays.length, due: addDays(ws, 6), status: 'active', auto: true },
-    { type: 'goal', level: 'weekly', week: ws, area: 'Basketball', title: 'Log 100 free throws', metric: 'ft_att_week', target: 100, due: addDays(ws, 6), status: 'active', auto: true },
-    { type: 'goal', level: 'weekly', week: ws, area: 'School', title: 'Log 150 focused study minutes', metric: 'study_week', target: 150, due: addDays(ws, 6), status: 'active', auto: true },
-  ];
+  const s = st.settings(); const due = addDays(ws, 6);
+  const Q = (area, title, metric, target, xp, extra = {}) => ({ type: 'goal', level: 'weekly', week: ws, area, title, metric, target, due, status: 'active', auto: true, xp, ...extra });
+  const phaseWeek = (phaseFor(addDays(ws, 2), s).week - 1) % 4; // 0 build · 1 push · 2 PR week · 3 deload (same clock as the workouts)
+  const out = [Q('Strength', `Complete ${s.strengthDays.length} workouts`, 'workouts_week', s.strengthDays.length, 150)];
+  // lift quests
+  const prs = M.prs(); const tw = M.trainingWeeks();
+  const withData = MAIN.filter((id) => prs[id]);
+  if (withData.length < 3) {
+    out.push(Q('Strength', 'Set your starting maxes: log bench, squat & deadlift', 'baseline_lifts', 3, 200, { baseline: 0 }));
+  } else if (phaseWeek !== 3) {
+    const wkIdx = Math.floor(diffDays('2026-12-01', ws) / 7);
+    const picks = [withData[wkIdx % withData.length], withData[(wkIdx + 1) % withData.length]];
+    for (const id of [...new Set(picks)]) {
+      const b = prs[id].e1rm; const pct = tw < 12 ? 0.025 : tw < 30 ? 0.015 : 0.01;
+      const inc = Math.max(2.5, b * pct) * (phaseWeek === 2 ? 1.5 : 1);
+      const target = Math.ceil(b + inc);
+      out.push(Q('Strength', `${(EX[id]?.name || id).replace(/ \(.*\)/, '').replace('Barbell ', '')}: est. max ${Math.round(b)} → ${target} lb${phaseWeek === 2 ? ' (PR week)' : ''}`, `e1rm:${id}`, target, phaseWeek === 2 ? 250 : 200, { baseline: round(b, 1) }));
+    }
+  } else out.push(Q('Recovery', 'Deload week: do every workout light — no PR attempts', 'workouts_week', Math.max(1, s.strengthDays.length - 1), 150));
+  // basketball: free throws, growing when you hit last week's number
+  const lastFT = db.all('goal', (g) => g.level === 'weekly' && g.metric === 'ft_att_week' && g.week === addDays(ws, -7))[0];
+  const ftT = lastFT ? (lastFT.status === 'done' ? Math.min(300, lastFT.target + 25) : Math.max(75, lastFT.target - 25)) : 100;
+  out.push(Q('Basketball', `Shoot & log ${ftT} free throws`, 'ft_att_week', ftT, 100));
+  out.push(Q('Skin', 'Skincare AM + PM on 6 of 7 days', 'skin_week', 85, 100));
+  if (db.all('class').length) out.push(Q('School', 'Log 150 focused study minutes', 'study_week', 150, 100));
+  out.push(Q('Check-in', 'Weekly check-in: weigh-in + skin check', 'weekcheck', 1, 100));
+  return out;
 }
 export async function ensureWeekly() {
-  // v2.1: looks are tracked in the mirror, not the app — retire skin/confidence goals (history kept)
-  for (const g of db.all('goal', (x) => x.status === 'active' && ['skin_week', 'skin_month', 'confidence'].includes(x.metric))) { g.status = 'archived'; await db.put(g); }
+  if (!db.kv('retiredLooks')) { for (const g of db.all('goal', (x) => x.status === 'active' && ['skin_month', 'confidence'].includes(x.metric))) { g.status = 'archived'; await db.put(g); } await db.setKV('retiredLooks', true); }
   const ws = weekStart(today());
-  if (db.all('goal', (g) => g.level === 'weekly' && g.week === ws).length) return;
-  for (const g of db.all('goal', (g) => g.level === 'weekly' && g.status === 'active' && g.week < ws)) { g.status = goalDone(g) ? 'done' : 'expired'; await db.put(g); }
+  // v2.2 quests replace old weekly goals for the current week once
+  const cur = db.all('goal', (g) => g.level === 'weekly' && g.week === ws);
+  if (cur.length && !cur.some((g) => g.xp)) { for (const g of cur) await db.del(g.id); }
+  if (!cur.length || !cur.some((g) => g.xp)) await newWeek(ws);
+  await bodyGoal();
+}
+async function newWeek(ws) {
+  for (const g of db.all('goal', (g) => g.level === 'weekly' && g.status === 'active' && g.week < ws)) { g.status = goalDone(g) ? 'done' : 'expired'; if (g.status === 'done') g.doneDate = g.due; await db.put(g); }
+  // close out last week: perfect-week bonus if every quest was completed
+  const pws = addDays(ws, -7); const pq = db.all('goal', (g) => g.level === 'weekly' && g.week === pws && g.xp);
+  if (pq.length) { const rec = db.get(`week:${pws}`) || { id: `week:${pws}`, type: 'week', ws: pws }; const perfect = pq.every((g) => g.status === 'done'); if (rec.perfect !== perfect || !rec.closed) { rec.perfect = perfect; rec.closed = true; await db.put(rec); } }
   await db.putMany(weeklyGoalsFor(ws));
 }
-export async function updateCounters() {
+async function bodyGoal() {
+  // monthly body-weight milestone once you've weighed in
+  const lw = db.byDate('weigh').pop();
+  if (lw && !db.all('goal', (g) => g.metric === 'bodyweight' && ['active', 'proposed'].includes(g.status)).length) {
+    await db.put({ type: 'goal', level: 'monthly', area: 'Body', title: `Lean gain: ${round(+lw.lb + 1.5, 1)} lb by ${fmtDate(addDays(today(), 30))}`, metric: 'bodyweight', baseline: +lw.lb, target: round(+lw.lb + 1.5, 1), due: addDays(today(), 30), status: 'active', auto: true, why: 'About 1–2 lb a month is a lean rate for a growing athlete: mostly muscle, little fat. Eat your planned meals and keep lifting.' });
+  }
+}export async function updateCounters() {
   for (const g of db.all('goal', (x) => x.counter && x.status === 'active')) {
     const c = g.counter === 'workouts' ? db.all('workout', (w) => w.kind === 'strength' && w.date >= (g.startDate || '2026-12-01')).length : g.current;
     if (c !== g.current) { g.current = c; await db.put(g); }
