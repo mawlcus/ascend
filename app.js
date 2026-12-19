@@ -6,16 +6,19 @@ import { toast, modal } from './ui.js';
 import * as notify from './notify.js';
 import { seedGoals, ensureWeekly, snapshotGoals, checkAchievements, updateCounters } from './eng-goals.js';
 
+// Main tabs: Today (the day planner) · Calendar · + Log · Progress · You. Everything else opens from You or from Today.
 export const ROUTES = [
-  { id: 'today', label: 'Today', ico: '◎', mod: () => import('./view-today.js'), main: true },
+  { id: 'today', label: 'Today', ico: '◉', mod: () => import('./view-now.js'), main: true },
   { id: 'calendar', label: 'Calendar', ico: '🗓', mod: () => import('./view-calendar.js'), main: true },
-  { id: 'train', label: 'Train', ico: '🏋️', mod: () => import('./view-train.js'), main: true },
-  { id: 'hoops', label: 'Hoops', ico: '🏀', mod: () => import('./view-hoops.js'), main: true },
+  { id: 'progress', label: 'Progress', ico: '📈', mod: () => import('./view-progress.js'), main: true },
+  { id: 'you', label: 'You', ico: '☰', mod: () => import('./view-you.js'), main: true },
+  { id: 'dashboard', label: 'Dashboard', ico: '▦', mod: () => import('./view-today.js') },
+  { id: 'train', label: 'Training', ico: '🏋️', mod: () => import('./view-train.js') },
+  { id: 'hoops', label: 'Basketball', ico: '🏀', mod: () => import('./view-hoops.js') },
   { id: 'study', label: 'Study', ico: '📘', mod: () => import('./view-study.js') },
   { id: 'care', label: 'Care', ico: '🧴', mod: () => import('./view-care.js') },
   { id: 'fuel', label: 'Nutrition', ico: '🥗', mod: () => import('./view-fuel.js') },
   { id: 'goals', label: 'Goals', ico: '🎯', mod: () => import('./view-goals.js') },
-  { id: 'progress', label: 'Progress', ico: '📈', mod: () => import('./view-progress.js') },
   { id: 'coaches', label: 'Coaches', ico: '🧭', mod: () => import('./view-coaches.js') },
   { id: 'alerts', label: 'Reminders', ico: '🔔', mod: () => import('./view-alerts.js') },
   { id: 'library', label: 'Library', ico: '📚', mod: () => import('./view-library.js') },
@@ -35,16 +38,14 @@ export function applyTheme() {
 
 function navLinks() {
   const n = notify.unread();
-  const side = $('#side');
-  side.replaceChildren(h('div.brand', h('span.logo'), 'Ascend HQ'),
-    ...ROUTES.map((r) => h(`a.nav-item${current === r.id ? '.active' : ''}`, { href: `#/${r.id}` }, h('span.ico', r.ico), r.label, r.id === 'alerts' && n ? h('span.badge', n) : null)),
+  const main = ROUTES.filter((r) => r.main);
+  const tab = ROUTES.find((r) => r.id === current)?.main ? current : 'you'; // any tool screen lives under "You"
+  const link = (r, cls) => h(`a${cls}${tab === r.id ? '.active' : ''}`, { href: `#/${r.id}` }, h('span.ico', r.ico), r.label, r.id === 'you' && n ? h('span.badge', n) : null);
+  const logBtn = (cls) => h(`button${cls}.log-btn`, { onclick: () => import('./view-you.js').then((m) => m.openLog()), 'aria-label': 'Log something' }, h('span.ico.plus', '+'), 'Log');
+  $('#side').replaceChildren(h('div.brand', h('span.logo'), 'Ascend HQ'),
+    ...main.slice(0, 2).map((r) => link(r, '.nav-item')), logBtn('.nav-item'), ...main.slice(2).map((r) => link(r, '.nav-item')),
     h('div.spacer'), h('div.faint', { style: { fontSize: '12px', padding: '0 12px' } }, 'Offline-first · data stays on this device'));
-  const more = !ROUTES.find((r) => r.id === current)?.main;
-  $('#bottom').replaceChildren(...ROUTES.filter((r) => r.main).map((r) => h(`a${current === r.id ? '.active' : ''}`, { href: `#/${r.id}` }, h('span.ico', r.ico), r.label)),
-    h(`button${more ? '.active' : ''}`, { onclick: openMore, 'aria-label': 'More sections' }, h('span.ico', '☰'), 'More', n ? h('span.badge', n) : null));
-}
-function openMore() {
-  const close = modal('All sections', h('div.more-grid', ROUTES.map((r) => h('a', { href: `#/${r.id}`, onclick: () => close() }, h('span.ico', r.ico), r.label))));
+  $('#bottom').replaceChildren(...main.slice(0, 2).map((r) => link(r, '')), logBtn(''), ...main.slice(2).map((r) => link(r, '')));
 }
 
 export async function render() {
@@ -58,6 +59,8 @@ export async function render() {
   try {
     const mod = await route.mod();
     const view = h('div.view');
+    if (!route.main) view.append(h('div.back-bar', h('button.back', { onclick: () => (history.length > 1 && sessionStorage.getItem('nav') ? history.back() : go('you')) }, '‹ Back'), h('a.back-home', { href: '#/today' }, 'Today')));
+    sessionStorage.setItem('nav', '1');
     const res = await mod.render(view, args.map(decodeURIComponent));
     cleanup = typeof res === 'function' ? res : null;
     main.replaceChildren(view);
@@ -98,6 +101,10 @@ async function boot() {
   notify.start();
   if ('serviceWorker' in navigator && location.protocol !== 'file:' && !localStorage.getItem('nosw')) {
     navigator.serviceWorker.register('sw.js').then((reg) => {
+      let reloaded = false;
+      navigator.serviceWorker.addEventListener('controllerchange', () => { if (!reloaded && sessionStorage.getItem('hadSW')) { reloaded = true; location.reload(); } });
+      if (navigator.serviceWorker.controller) sessionStorage.setItem('hadSW', '1');
+      reg.update?.();
       reg.addEventListener('updatefound', () => { const w = reg.installing; w?.addEventListener('statechange', () => { if (w.state === 'installed' && navigator.serviceWorker.controller) toast('An update is ready.', { icon: '⬆️', ms: 15000, actions: [{ label: 'Reload', run: () => location.reload() }] }); }); });
     }).catch((e) => console.warn('SW', e));
   }

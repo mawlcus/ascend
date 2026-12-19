@@ -165,7 +165,7 @@ function customize(s) {
   const close = modal('Customize dashboard', h('div.stack', h('p.muted', 'Show, hide and reorder widgets. Each widget can also be collapsed with ⌄.'), box), { foot: [h('button.btn', { onclick: async () => { await st.saveSettings({ widgets: Object.keys(WIDGETS), hiddenWidgets: [] }); close(); } }, 'Reset'), h('button.btn.primary', { onclick: async () => { await st.saveSettings({ widgets: list, hiddenWidgets: hidden }); close(); } }, 'Save')] });
 }
 
-function onboardingCard(s) {
+export function onboardingCard(s) {
   const p = { name: s.name, weightLb: s.weightLb || '', equipment: s.equipment, onTeam: s.onTeam };
   return h('div.card', { style: { marginBottom: '14px', borderColor: 'var(--accent)' } },
     h('div.card-head', h('h3', h('span.chip-ico', '👋'), 'Welcome to your HQ — 4 quick questions')),

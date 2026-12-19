@@ -74,7 +74,7 @@ function classDash(c) {
     h('div.row', h('button.btn', { onclick: () => { close(); gradeEditor({ classId: c.id }); } }, '+ Grade'), h('button.btn', { onclick: () => { close(); classEditor(c); } }, 'Edit class'))), { wide: true });
 }
 
-function gradeEditor(g = {}) {
+export function gradeEditor(g = {}) {
   const classes = db.all('class'); const v = { classId: classes[0]?.id, label: '', score: '', max: 100, cat: '', date: today(), ...g };
   const close = modal('Add grade', h('div.form-grid',
     field('Class', h('select', { onchange: (e) => (v.classId = e.target.value) }, classes.map((c) => h('option', { value: c.id, selected: c.id === v.classId }, c.name)))),
