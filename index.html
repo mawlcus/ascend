@@ -1,0 +1,32 @@
+<!DOCTYPE html>
+<html lang="en" data-theme="dark">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
+  <title>Ascend HQ</title>
+  <meta name="description" content="Personal development headquarters: training, basketball, school, care, nutrition and recovery — offline, private, adaptive.">
+  <meta name="theme-color" content="#07070d">
+  <meta name="apple-mobile-web-app-capable" content="yes">
+  <meta name="mobile-web-app-capable" content="yes">
+  <meta name="apple-mobile-web-app-status-bar-style" content="black-translucent">
+  <meta name="apple-mobile-web-app-title" content="Ascend">
+  <link rel="manifest" href="manifest.webmanifest">
+  <link rel="icon" href="icon-192.png">
+  <link rel="apple-touch-icon" href="apple-touch-icon.png">
+  <link rel="stylesheet" href="app.css">
+  <script type="importmap">{ "imports": { "three": "./three.module.js" } }</script>
+  <script>
+    try { const s = JSON.parse(localStorage.getItem('ascend-theme') || '"dark"'); document.documentElement.dataset.theme = s === 'auto' ? (matchMedia('(prefers-color-scheme: light)').matches ? 'light' : 'dark') : s; } catch {}
+  </script>
+</head>
+<body>
+  <div class="app">
+    <nav class="side" id="side" aria-label="Main"></nav>
+    <main id="main"><div class="empty" style="padding:80px 0">Loading your HQ…</div></main>
+  </div>
+  <nav class="bottom-nav" id="bottom" aria-label="Main"></nav>
+  <div class="toasts" id="toasts" aria-live="polite"></div>
+  <noscript>Ascend HQ needs JavaScript enabled.</noscript>
+  <script type="module" src="app.js"></script>
+</body>
+</html>

@@ -1,0 +1,109 @@
+// App shell: boot, routing, navigation, theme, service worker, background housekeeping.
+import * as db from './db.js';
+import * as st from './store.js';
+import { h, $, today } from './util.js';
+import { toast, modal } from './ui.js';
+import * as notify from './notify.js';
+import { seedGoals, ensureWeekly, snapshotGoals, checkAchievements, updateCounters } from './eng-goals.js';
+
+export const ROUTES = [
+  { id: 'today', label: 'Today', ico: '◎', mod: () => import('./view-today.js'), main: true },
+  { id: 'calendar', label: 'Calendar', ico: '🗓', mod: () => import('./view-calendar.js'), main: true },
+  { id: 'train', label: 'Train', ico: '🏋️', mod: () => import('./view-train.js'), main: true },
+  { id: 'hoops', label: 'Hoops', ico: '🏀', mod: () => import('./view-hoops.js'), main: true },
+  { id: 'study', label: 'Study', ico: '📘', mod: () => import('./view-study.js') },
+  { id: 'care', label: 'Care', ico: '🧴', mod: () => import('./view-care.js') },
+  { id: 'fuel', label: 'Nutrition', ico: '🥗', mod: () => import('./view-fuel.js') },
+  { id: 'goals', label: 'Goals', ico: '🎯', mod: () => import('./view-goals.js') },
+  { id: 'progress', label: 'Progress', ico: '📈', mod: () => import('./view-progress.js') },
+  { id: 'coaches', label: 'Coaches', ico: '🧭', mod: () => import('./view-coaches.js') },
+  { id: 'alerts', label: 'Reminders', ico: '🔔', mod: () => import('./view-alerts.js') },
+  { id: 'library', label: 'Library', ico: '📚', mod: () => import('./view-library.js') },
+  { id: 'settings', label: 'Settings', ico: '⚙️', mod: () => import('./view-settings.js') },
+];
+
+let current = null, cleanup = null, renderPending = false;
+
+export function applyTheme() {
+  const s = st.settings();
+  const t = s.theme === 'auto' ? (matchMedia('(prefers-color-scheme: light)').matches ? 'light' : 'dark') : s.theme;
+  document.documentElement.dataset.theme = t;
+  document.documentElement.classList.toggle('reduced', !!s.reducedMotion);
+  localStorage.setItem('ascend-theme', JSON.stringify(s.theme));
+  $('meta[name=theme-color]').content = t === 'light' ? '#f4f5fb' : '#07070d';
+}
+
+function navLinks() {
+  const n = notify.unread();
+  const side = $('#side');
+  side.replaceChildren(h('div.brand', h('span.logo'), 'Ascend HQ'),
+    ...ROUTES.map((r) => h(`a.nav-item${current === r.id ? '.active' : ''}`, { href: `#/${r.id}` }, h('span.ico', r.ico), r.label, r.id === 'alerts' && n ? h('span.badge', n) : null)),
+    h('div.spacer'), h('div.faint', { style: { fontSize: '12px', padding: '0 12px' } }, 'Offline-first · data stays on this device'));
+  const more = !ROUTES.find((r) => r.id === current)?.main;
+  $('#bottom').replaceChildren(...ROUTES.filter((r) => r.main).map((r) => h(`a${current === r.id ? '.active' : ''}`, { href: `#/${r.id}` }, h('span.ico', r.ico), r.label)),
+    h(`button${more ? '.active' : ''}`, { onclick: openMore, 'aria-label': 'More sections' }, h('span.ico', '☰'), 'More', n ? h('span.badge', n) : null));
+}
+function openMore() {
+  const close = modal('All sections', h('div.more-grid', ROUTES.map((r) => h('a', { href: `#/${r.id}`, onclick: () => close() }, h('span.ico', r.ico), r.label))));
+}
+
+export async function render() {
+  const [id, ...args] = (location.hash.replace(/^#\/?/, '') || 'today').split('/');
+  const route = ROUTES.find((r) => r.id === id) || ROUTES[0];
+  const main = $('#main');
+  const keepScroll = current === route.id;
+  const y = scrollY;
+  try { cleanup?.(); } catch {}
+  cleanup = null; current = route.id; navLinks();
+  try {
+    const mod = await route.mod();
+    const view = h('div.view');
+    const res = await mod.render(view, args.map(decodeURIComponent));
+    cleanup = typeof res === 'function' ? res : null;
+    main.replaceChildren(view);
+    if (keepScroll) scrollTo(0, y); else scrollTo(0, 0);
+  } catch (e) {
+    console.error(e);
+    main.replaceChildren(h('div.card', h('h3', 'Something went wrong in this view'), h('pre.code', String(e.stack || e))));
+  }
+}
+export const go = (path) => { if (location.hash === `#/${path}`) render(); else location.hash = `#/${path}`; };
+// Re-render the current view after data changes (debounced; skipped while a modal is open or typing).
+export function refresh() {
+  if (renderPending) return; renderPending = true;
+  setTimeout(() => {
+    renderPending = false;
+    if (document.querySelector('.scrim') || ['INPUT', 'TEXTAREA', 'SELECT'].includes(document.activeElement?.tagName)) return;
+    render();
+  }, 60);
+}
+
+async function housekeeping() {
+  const seeds = seedGoals(); if (seeds.length) await db.putMany(seeds);
+  await ensureWeekly(); await updateCounters(); await snapshotGoals(); await checkAchievements(); await notify.prune();
+}
+
+async function boot() {
+  await db.openDB();
+  applyTheme();
+  notify.setToast((text, o) => toast(text, { icon: '🔔', actions: o?.notif?.refId ? [{ label: 'Snooze 10m', run: () => notify.snooze(o.notif.refId, 10) }] : [] }));
+  window.addEventListener('achievement', (e) => toast(`Achievement unlocked: ${e.detail.name}`, { icon: e.detail.icon, cls: 'ach', ms: 6000 }));
+  window.addEventListener('hashchange', render);
+  await housekeeping();
+  if (!st.settings().onboarded && !location.hash.includes('settings')) location.hash = '#/today';
+  await render();
+  let last = today();
+  db.onChange((what) => { if (what === 'notif' || what === 'kv:fired') { navLinks(); return; } if (what?.startsWith?.('kv:collapsed') || what === 'kv:snoozes') return; refresh(); });
+  setInterval(async () => { if (today() !== last) { last = today(); await housekeeping(); render(); } }, 60000);
+  notify.start();
+  if ('serviceWorker' in navigator && location.protocol !== 'file:' && !localStorage.getItem('nosw')) {
+    navigator.serviceWorker.register('sw.js').then((reg) => {
+      reg.addEventListener('updatefound', () => { const w = reg.installing; w?.addEventListener('statechange', () => { if (w.state === 'installed' && navigator.serviceWorker.controller) toast('An update is ready.', { icon: '⬆️', ms: 15000, actions: [{ label: 'Reload', run: () => location.reload() }] }); }); });
+    }).catch((e) => console.warn('SW', e));
+  }
+  // re-evaluate goals & achievements shortly after any logged data changes
+  let hk = null, busy = false;
+  db.onChange(() => { clearTimeout(hk); hk = setTimeout(async () => { if (busy) return; busy = true; try { await updateCounters(); await snapshotGoals(); await checkAchievements(); } finally { busy = false; } }, 1500); });
+  setInterval(() => checkAchievements(), 120000);
+}
+boot().catch((e) => { console.error(e); $('#main').replaceChildren(h('div.card', h('h3', 'Could not start'), h('p', 'Storage may be blocked (private browsing?).'), h('pre.code', String(e)))); });

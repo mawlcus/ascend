@@ -1,0 +1,179 @@
+// Goal system (weekly / monthly / long-term), achievements, and weekly reviews.
+import * as db from './db.js';
+import * as st from './store.js';
+import { today, addDays, weekStart, diffDays, round, fmtDate, sum } from './util.js';
+import * as M from './eng-metrics.js';
+import { EX } from './data-exercises.js';
+
+export const TARGET_DATE = '2027-10-31';
+
+// Metric registry: every metric is computed from recorded data only.
+export const METRICS = {
+  ft_pct: { label: 'Free-throw % (last 100)', unit: '%', get: () => { const r = M.recentPct('ft', 100); return r.att >= 20 ? r.pct : null; } },
+  three_pct: { label: '3-point % (last 150)', unit: '%', get: () => { const r = M.recentPct('three', 150); return r.att >= 30 ? r.pct : null; } },
+  vertical: { label: 'Vertical jump (best)', unit: 'in', get: () => M.bestTest('vertical')?.value ?? null },
+  sprint: { label: 'Sprint 20 yd (best)', unit: 's', lower: true, get: () => M.bestTest('sprint20', true)?.value ?? null },
+  agility: { label: '5-10-5 pro agility (best)', unit: 's', lower: true, get: () => M.bestTest('proAgility', true)?.value ?? null },
+  workouts_week: { label: 'Strength sessions this week', unit: '', get: () => M.workoutsBetween(weekStart(today()), today()).filter((w) => w.kind === 'strength').length },
+  hoops_week: { label: 'Basketball sessions this week', unit: '', get: () => db.all('hoops', (h) => h.date >= weekStart(today())).length },
+  ft_att_week: { label: 'Free throws logged this week', unit: '', get: () => M.shootPct('ft', weekStart(today()), today()).att },
+  skin_week: { label: 'Skincare consistency (7 days)', unit: '%', get: () => M.skinConsistency(addDays(today(), -6), today()) },
+  skin_month: { label: 'Skincare consistency (30 days)', unit: '%', get: () => M.skinConsistency(addDays(today(), -29), today()) },
+  sleep_week: { label: 'Average sleep (7 days)', unit: 'h', get: () => M.sleepAvg(addDays(today(), -6), today()) },
+  study_week: { label: 'Study minutes this week', unit: 'min', get: () => M.studyMinutes(weekStart(today()), today()) },
+  gpa: { label: 'Estimated GPA', unit: '', get: () => M.gpa() },
+  missing: { label: 'Missing assignments', unit: '', lower: true, get: () => M.missing().length },
+  checkins_month: { label: 'Check-ins (30 days)', unit: '', get: () => db.all('checkin', (c) => c.date >= addDays(today(), -29)).length },
+  confidence: { label: 'Confidence (avg self-rating, 14 days)', unit: '/5', get: () => { const v = db.all('checkin', (c) => c.date >= addDays(today(), -13) && c.confidence).map((c) => +c.confidence); return v.length ? round(sum(v) / v.length, 1) : null; } },
+};
+// Averages can't be "achieved" from one or two entries: require enough history before a goal counts as done.
+const firstLog = (type) => db.all(type).map((x) => x.date).filter(Boolean).sort()[0];
+const spanDays = (type) => { const f = firstLog(type); return f ? diffDays(f, today()) + 1 : 0; };
+METRICS.sleep_week.ready = () => db.all('checkin', (c) => c.date >= addDays(today(), -6) && c.sleepH != null).length >= 5;
+METRICS.skin_week.ready = () => spanDays('skin') >= 7;
+METRICS.skin_month.ready = () => spanDays('skin') >= 30;
+METRICS.confidence.ready = () => db.all('checkin', (c) => c.date >= addDays(today(), -13) && c.confidence).length >= 5;
+export const liftMetric = (exId) => ({ label: `${EX[exId]?.name} est. 1RM`, unit: 'lb', get: () => M.bestE1RM(exId) || null });
+export function metricDef(key) { return key?.startsWith('e1rm:') ? liftMetric(key.slice(5)) : METRICS[key]; }
+
+export function goalProgress(g) {
+  if (g.target == null) return { value: null, pct: 0, noData: true };
+  if (g.metric === 'manual' || !g.metric) return { value: g.current ?? 0, pct: g.target ? Math.min(100, Math.round(((g.current || 0) / g.target) * 100)) : 0 };
+  const def = metricDef(g.metric); if (!def) return { value: null, pct: 0 };
+  const v = def.get();
+  if (v == null) return { value: null, pct: 0, noData: true };
+  const start = g.baseline ?? (def.lower ? v * 1.2 : 0);
+  let p;
+  if (def.lower) p = start === g.target ? 100 : ((start - v) / (start - g.target)) * 100;
+  else p = g.target === start ? 100 : ((v - start) / (g.target - start)) * 100;
+  return { value: v, pct: Math.max(0, Math.min(100, Math.round(p))) };
+}
+export const goalDone = (g) => { const def = metricDef(g.metric); const p = goalProgress(g); if (p.value == null || (def?.ready && !def.ready())) return false; return def?.lower ? p.value <= g.target : p.value >= g.target; };
+
+// Snapshot metric values daily for goal progress graphs.
+export async function snapshotGoals() {
+  const d = today();
+  for (const g of db.all('goal', (x) => x.status === 'active')) {
+    const p = goalProgress(g);
+    if (p.value == null) continue;
+    const hist = g.history || [];
+    const last = hist[hist.length - 1];
+    let changed = false;
+    if (last && last[0] === d) { if (last[1] !== p.value) { last[1] = p.value; changed = true; } } else { hist.push([d, p.value]); changed = true; }
+    g.history = hist;
+    if (goalDone(g)) { g.status = 'done'; g.doneDate = d; changed = true; await unlock(`goal:${g.id}`, `Goal complete: ${g.title}`, '🎯'); await proposeNext(g); }
+    if (changed) await db.put(g);
+  }
+}
+
+// When a goal finishes, the relevant coach proposes a harder follow-up goal.
+async function proposeNext(g) {
+  const def = metricDef(g.metric); if (!def || g.metric === 'manual') return;
+  const step = { ft_pct: 5, three_pct: 3, vertical: 1.5, sprint: -0.1, agility: -0.1, skin_month: 5, sleep_week: 0.3, gpa: 0.1 }[g.metric] ?? (g.metric.startsWith('e1rm:') ? Math.max(5, Math.round(g.target * 0.07 / 5) * 5) : null);
+  if (step == null || g.level === 'weekly') return;
+  let target = round(g.target + step, 2);
+  if (g.metric === 'ft_pct') target = Math.min(target, 90);
+  if (g.metric === 'skin_month') target = Math.min(target, 95);
+  await db.put({ type: 'goal', level: g.level, area: g.area, title: `${def.label}: ${target}${def.unit}`, metric: g.metric, target, baseline: g.target, due: g.due > today() ? g.due : addDays(today(), g.level === 'monthly' ? 30 : 120), status: 'proposed', auto: true, why: `Generated after you completed "${g.title}" on ${fmtDate(today())}.` });
+}
+
+export function seedGoals() {
+  if (db.all('goal').length) return [];
+  const d = today(), mo = addDays(d, 30);
+  const G = (level, area, title, metric, target, due, extra = {}) => ({ type: 'goal', level, area, title, metric, target, due, status: 'active', auto: true, ...extra });
+  return [
+    G('long', 'Basketball', 'Free-throw % at 75+ (last 100)', 'ft_pct', 75, TARGET_DATE, { why: 'Shooting is the most trainable skill in basketball.' }),
+    G('long', 'Athletic', 'Add 3+ inches to your vertical', 'vertical', null, TARGET_DATE, { needsBaseline: 3, why: 'Set once you log your first vertical test.' }),
+    G('long', 'Strength', 'Train 2–4x/week consistently', 'manual', 120, TARGET_DATE, { current: 0, unit: 'sessions', counter: 'workouts', why: '~120 sessions by Oct 31 2027 = consistent progress with room for breaks.' }),
+    G('long', 'Skin', 'Skincare consistency 85%+ over 30 days', 'skin_month', 85, TARGET_DATE),
+    G('long', 'School', 'GPA 3.5+', 'gpa', 3.5, '2027-05-27'),
+    G('long', 'Confidence', 'Average confidence 4/5 or higher', 'confidence', 4, TARGET_DATE, { why: 'Log confidence in your evening review.' }),
+    G('monthly', 'Habits', '20 check-ins this month', 'checkins_month', 20, mo),
+    G('monthly', 'Sleep', 'Average 8+ hours of sleep', 'sleep_week', 8, mo),
+  ];
+}
+
+export function weeklyGoalsFor(ws) {
+  const s = st.settings();
+  return [
+    { type: 'goal', level: 'weekly', week: ws, area: 'Strength', title: `Complete ${s.strengthDays.length} strength sessions`, metric: 'workouts_week', target: s.strengthDays.length, due: addDays(ws, 6), status: 'active', auto: true },
+    { type: 'goal', level: 'weekly', week: ws, area: 'Basketball', title: 'Log 100 free throws', metric: 'ft_att_week', target: 100, due: addDays(ws, 6), status: 'active', auto: true },
+    { type: 'goal', level: 'weekly', week: ws, area: 'Skin', title: 'Skincare AM + PM on 6 of 7 days', metric: 'skin_week', target: 85, due: addDays(ws, 6), status: 'active', auto: true },
+    { type: 'goal', level: 'weekly', week: ws, area: 'School', title: 'Log 150 focused study minutes', metric: 'study_week', target: 150, due: addDays(ws, 6), status: 'active', auto: true },
+  ];
+}
+export async function ensureWeekly() {
+  const ws = weekStart(today());
+  if (db.all('goal', (g) => g.level === 'weekly' && g.week === ws).length) return;
+  for (const g of db.all('goal', (g) => g.level === 'weekly' && g.status === 'active' && g.week < ws)) { g.status = goalDone(g) ? 'done' : 'expired'; await db.put(g); }
+  await db.putMany(weeklyGoalsFor(ws));
+}
+export async function updateCounters() {
+  for (const g of db.all('goal', (x) => x.counter && x.status === 'active')) {
+    const c = g.counter === 'workouts' ? db.all('workout', (w) => w.kind === 'strength' && w.date >= (g.startDate || '2026-12-01')).length : g.current;
+    if (c !== g.current) { g.current = c; await db.put(g); }
+  }
+  for (const g of db.all('goal', (x) => x.needsBaseline && x.target == null)) {
+    const f = M.firstTest('vertical'); if (f) { g.baseline = +f.value; g.target = round(+f.value + g.needsBaseline, 1); g.title = `Vertical jump ${g.target} in (from ${f.value})`; await db.put(g); }
+  }
+}
+
+// ---------- achievements ----------
+export const ACHIEVEMENTS = [
+  { key: 'first-checkin', icon: '🌅', name: 'Morning person', desc: 'First morning check-in', test: () => db.all('checkin').length >= 1 },
+  { key: 'checkin-30', icon: '📈', name: 'Self-aware', desc: '30 check-ins', test: () => db.all('checkin').length >= 30 },
+  { key: 'first-lift', icon: '🏋️', name: 'Under the bar', desc: 'Log your first workout', test: () => db.all('workout').length >= 1 },
+  { key: 'lifts-25', icon: '💪', name: 'Quarter century', desc: '25 strength sessions', test: () => db.all('workout', (w) => w.kind === 'strength').length >= 25 },
+  { key: 'lifts-100', icon: '🦾', name: 'Iron habit', desc: '100 strength sessions', test: () => db.all('workout', (w) => w.kind === 'strength').length >= 100 },
+  { key: 'first-pr', icon: '🏆', name: 'Personal record', desc: 'Set a PR on any lift', test: () => Object.keys(M.prs()).length > 0 && db.all('workout').length > 1 },
+  { key: 'ft-500', icon: '🎯', name: 'Gym rat', desc: '500 free throws logged', test: () => M.shootPct('ft').att >= 500 },
+  { key: 'ft-2000', icon: '🔥', name: 'Muscle memory', desc: '2,000 free throws logged', test: () => M.shootPct('ft').att >= 2000 },
+  { key: 'ft-70', icon: '✅', name: 'Reliable at the line', desc: 'FT 70%+ over last 100', test: () => { const r = M.recentPct('ft', 100); return r.att >= 100 && r.pct >= 70; } },
+  { key: 'ft-80', icon: '🌟', name: 'Automatic', desc: 'FT 80%+ over last 100', test: () => { const r = M.recentPct('ft', 100); return r.att >= 100 && r.pct >= 80; } },
+  { key: 'challenge', icon: '🧩', name: 'Challenge accepted', desc: 'Pass a basketball challenge', test: () => db.all('challenge', (c) => c.passed).length >= 1 },
+  { key: 'vert-test', icon: '🚀', name: 'Measured', desc: 'Log a vertical jump test', test: () => db.all('test', (t) => t.metric === 'vertical').length >= 1 },
+  { key: 'skin-7', icon: '🧴', name: 'Routine locked', desc: 'Skincare AM+PM 7 days straight', test: () => { for (let i = 0; i < 7; i++) { const s = db.get(`skin:${addDays(today(), -i)}`); if (!s?.am || !s?.pm) return false; } return true; } },
+  { key: 'skin-56', icon: '✨', name: 'Eight weeks in', desc: '56 days of skincare logged', test: () => db.all('skin', (s) => s.am || s.pm).length >= 56 },
+  { key: 'study-600', icon: '📚', name: 'Ten hours deep', desc: '600 study minutes logged', test: () => M.studyMinutes('0000', '9999') >= 600 },
+  { key: 'cards-100', icon: '🃏', name: 'Recall machine', desc: '100 flashcard reviews', test: () => db.kv('cardReviews', 0) >= 100 },
+  { key: 'sleep-week', icon: '🌙', name: 'Well rested', desc: '7-day sleep average 8.5 h+', test: () => (M.sleepAvg(addDays(today(), -6), today()) || 0) >= 8.5 },
+  { key: 'evening-10', icon: '📝', name: 'Reflective', desc: '10 evening reviews', test: () => db.all('checkin', (c) => c.evening).length >= 10 },
+  { key: 'goal-1', icon: '🎯', name: 'Goal getter', desc: 'Complete a goal', test: () => db.all('goal', (g) => g.status === 'done').length >= 1 },
+  { key: 'fun', icon: '🎮', name: 'Balanced', desc: 'Log a friends, gaming or ski event', test: () => db.all('event', (e) => ['friends', 'gaming', 'ski', 'family'].includes(e.cat)).length >= 1 },
+  { key: 'backup', icon: '💾', name: 'Safe & sound', desc: 'Export a backup', test: () => !!db.kv('lastBackup') },
+  { key: 'photo', icon: '📸', name: 'Day one', desc: 'Add a private progress photo', test: () => db.all('photo').length >= 1 },
+];
+export async function unlock(key, name, icon = '🏅') {
+  if (db.get(`ach:${key}`)) return false;
+  await db.put({ id: `ach:${key}`, type: 'ach', key, name, icon, date: today() });
+  window.dispatchEvent(new CustomEvent('achievement', { detail: { name, icon } }));
+  return true;
+}
+export async function checkAchievements() {
+  for (const a of ACHIEVEMENTS) if (!db.get(`ach:${a.key}`)) { try { if (a.test()) await unlock(a.key, a.name, a.icon); } catch (e) { console.warn(a.key, e); } }
+}
+
+// ---------- weekly review ----------
+export function weeklyReview(ws) {
+  const we = addDays(ws, 6);
+  const w = M.workoutsBetween(ws, we);
+  const strength = w.filter((x) => x.kind === 'strength');
+  const hoops = db.all('hoops', (h) => h.date >= ws && h.date <= we);
+  const ft = M.shootPct('ft', ws, we);
+  const prevFt = M.shootPct('ft', addDays(ws, -28), addDays(ws, -1));
+  const comp = M.completionRate(ws, we);
+  const sleep = M.sleepAvg(ws, we);
+  const skin = M.skinConsistency(ws, we);
+  const study = M.studyMinutes(ws, we);
+  const goals = db.all('goal', (g) => g.doneDate >= ws && g.doneDate <= we);
+  const prsWeek = Object.values(M.prs()).filter((p) => p.date >= ws && p.date <= we);
+  const lines = [];
+  lines.push({ coach: 'strength', text: strength.length ? `${strength.length} strength session${strength.length > 1 ? 's' : ''}${prsWeek.length ? `, ${prsWeek.length} PR${prsWeek.length > 1 ? 's' : ''} (${prsWeek.map((p) => EX[p.exId]?.name).join(', ')})` : ''}.` : 'No strength sessions logged. That\'s okay — next week starts fresh, and the program picks up exactly where you left off.' });
+  lines.push({ coach: 'hoops', text: ft.att ? `${hoops.length} hoops session(s); FT ${ft.pct}% on ${ft.att} attempts${prevFt.att >= 30 ? ` (prior 4 weeks: ${prevFt.pct}%)` : ''}.` : `${hoops.length} hoops session(s). Log free throws to track shooting.` });
+  lines.push({ coach: 'recovery', text: sleep != null ? `Average sleep ${sleep} h${sleep < 8 ? ' — below the 8–10 h teens need. Bedtime reminders will nudge earlier.' : ' — great.'}` : 'No sleep data this week. Morning check-ins unlock recovery tracking.' });
+  lines.push({ coach: 'care', text: `Skincare consistency ${skin ?? 0}%.${skin != null && skin < 70 ? ' Tip: keep products next to your toothbrush (habit stacking).' : ''}` });
+  lines.push({ coach: 'academic', text: `${study} study minutes logged; ${M.missing().length} missing assignment(s).` });
+  if (goals.length) lines.push({ coach: 'master', text: `Goals completed: ${goals.map((g) => g.title).join(', ')}.` });
+  lines.push({ coach: 'master', text: comp.total ? `Planned items completed: ${comp.done}/${comp.total}. Skips are normal — the plan adapts.` : 'Mark items done/skip on Today so the planner can learn your rhythm.' });
+  return { ws, we, lines, stats: { strength: strength.length, hoops: hoops.length, ft, sleep, skin, study, comp } };
+}
