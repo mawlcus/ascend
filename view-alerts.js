@@ -4,7 +4,7 @@ import * as st from './store.js';
 import { h, today, addDays, fmtDate, fmtTime, toMin } from './util.js';
 import { card, toast, chip, field, modal } from './ui.js';
 import * as notify from './notify.js';
-import { exportRange, shortcutsText, planItems } from './ics.js';
+import { exportRange, exportRangeGoogle, shortcutsText, planItems } from './ics.js';
 
 const CATS = { training: 'Workouts', hoops: 'Basketball', care: 'Skincare & grooming', nutrition: 'Meals & hydration', study: 'Study & due dates', recovery: 'Wind-down & sleep', review: 'Weekly review', events: 'Your events' };
 
@@ -12,7 +12,7 @@ export async function render(root) {
   const s = st.settings(); const d = today();
   const perm = 'Notification' in window ? Notification.permission : 'unsupported';
   const standalone = matchMedia('(display-mode: standalone)').matches || navigator.standalone;
-  root.append(h('div.topbar', h('div.grow', h('h1', 'Reminders'), h('div.sub', 'Reliable phone alerts come from Apple Calendar. In-app alerts work while Ascend is open.'))));
+  root.append(h('div.topbar', h('div.grow', h('h1', 'Reminders'), h('div.sub', 'Reliable phone alerts come from Apple or Google Calendar. In-app alerts work while Ascend is open.'))));
 
   // exports
   const cats = new Set(Object.keys(CATS).filter((k) => s.notif[k]));
@@ -30,6 +30,25 @@ export async function render(root) {
       h('li', 'Settings → Notifications → Calendar → turn on ', h('b', 'Allow Notifications'), ' (Lock Screen + Banners).'),
       h('li', 'Calendar → Settings → Default Alert Times are separate; the alerts in the file are used for these events.'),
       h('li', 'Each week: delete the old Ascend events (or the whole calendar) and import the new week.')), { span: 'span-5', collapsible: false })));
+
+  // google calendar
+  const gexp = (from, to, name) => { const n = exportRangeGoogle(from, to, { cats: [...cats], includeEvents: cats.has('events'), name }); toast(`${n} items saved as a calendar file. Follow the steps to add it to Google.`, { icon: '📅' }); };
+  root.append(h('div.grid', { style: { marginTop: '14px' } },
+    card('Send your plan to Google Calendar', '📅', h('div.stack',
+      h('p.muted', 'Uses the same "Include" choices as above. Google Calendar then shows your plan on any phone, computer or watch signed in to your Google account.'),
+      h('div.row', h('button.btn.primary', { onclick: () => gexp(d, addDays(d, 6), 'Ascend') }, 'Next 7 days'), h('button.btn', { onclick: () => gexp(d, addDays(d, 13), 'Ascend') }, 'Next 14 days'), h('button.btn', { onclick: () => gexp(d, d, 'Ascend') }, 'Today')),
+      h('p.faint', { style: { fontSize: '12.5px' } }, 'Just one item? Tap it on Today → "📅 Add to Google Calendar" — it opens Google pre-filled, you tap Save.')), { span: 'span-7', collapsible: false }),
+    card('How to add it to Google', '🧭', h('div.stack',
+      h('b', 'Easiest on iPhone (Google account on your phone):'),
+      h('ol.steps',
+        h('li', 'One time: iPhone Settings → Apps → Calendar → Calendar Accounts → Add Account → Google (older iOS: Settings → Calendar → Accounts). Turn on Calendars.'),
+        h('li', 'Tap an export button above → ', h('b', 'Add All'), ' → choose your Google calendar (it\'s listed under your Gmail address).'),
+        h('li', 'Done — it syncs into Google Calendar automatically.')),
+      h('b', 'On a computer:'),
+      h('ol.steps',
+        h('li', 'Export, then go to calendar.google.com → ⚙️ Settings → ', h('b', 'Import & export'), '.'),
+        h('li', 'Choose the "ascend-google…" file, pick a calendar (make one called "Ascend" first: Settings → Add calendar → Create new), tap ', h('b', 'Import'), '.')),
+      h('p.faint', { style: { fontSize: '12.5px' } }, 'Heads up: Google ignores the alert times inside imported files and uses that calendar\'s default notifications instead. Set them under the Ascend calendar → Settings → Event notifications (e.g. 30 min before). Re-export each week since your plan adapts; deleting and re-creating the "Ascend" calendar clears the old week.')), { span: 'span-5', collapsible: false })));
 
   // shortcuts
   root.append(card('Apple Shortcuts → Reminders (optional, more flexible)', '⚡', h('div.stack',

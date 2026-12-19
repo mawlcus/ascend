@@ -8,7 +8,7 @@ import { COACHES, planDay } from './eng-planner.js';
 import { liveDay, persistMoves, pushLater, complete, goalLink, actionable, clearRetime, QUICK } from './eng-live.js';
 import { morningCheckin, eveningReview, rescheduleModal, adjCard, eventEditor } from './view-shared.js';
 import { modePicker, onboardingCard } from './view-today.js';
-import { exportBlock, exportEvent } from './ics.js';
+import { exportBlock, exportEvent, googleBlock, googleEvent } from './ics.js';
 import { EX } from './data-exercises.js';
 import { levelChip, checkinDue, weeklyCheckin } from './view-season.js';
 import { go, refresh } from './app.js';
@@ -169,7 +169,8 @@ function sheet(d, b, p) {
     actionable(b) ? act('📅 Another day', () => rescheduleModal(d, b)) : null,
     actionable(b) ? act('⤼ Skip today (no penalty)', () => complete(d, b, 'skipped')) : null,
     b.retimed?.startsWith('You pushed') ? act('↺ Back to original time', () => clearRetime(d, b.key)) : null,
-    act('🔔 Add to Apple Calendar', () => (b.event ? exportEvent(db.get(b.event.id)) : exportBlock(d, b)), '.ghost')));
+    act('🔔 Add to Apple Calendar', () => (b.event ? exportEvent(db.get(b.event.id)) : exportBlock(d, b)), '.ghost'),
+    act('📅 Add to Google Calendar', () => (b.event ? googleEvent(db.get(b.event.id)) : googleBlock(d, b)), '.ghost')));
 }
 
 async function later(d, b) {

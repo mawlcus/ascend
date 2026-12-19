@@ -23,7 +23,7 @@ export async function render(root) {
     ['fuel', '🥗', 'Food', safe(() => `Today: ${Object.values(p.meals).slice(0, 2).map((m) => m.name).join(', ')}`)],
     ['goals', '🎯', 'Goals', `${goals} active${proposed ? ` · ${proposed} new suggestion${proposed > 1 ? 's' : ''}` : ''}`],
     ['coaches', '🧭', 'Coaches & weekly review', 'Why your plan looks the way it does'],
-    ['alerts', '🔔', 'Phone reminders', 'Send your week to Apple Calendar'],
+    ['alerts', '🔔', 'Phone reminders', 'Send your week to Apple or Google Calendar'],
     ['library', '📚', 'Research library', 'Sources + appearance techniques rated by evidence'],
     ['settings', '⚙️', 'Settings & backup', db.kv('lastBackup') ? `Last backup ${db.kv('lastBackup')}` : 'Back up your data'],
   ];

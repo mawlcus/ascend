@@ -105,6 +105,31 @@ export function exportRange(from, to, opts = {}) {
   return items.length;
 }
 
+// ---- Google Calendar ----
+// One-tap "add event" link (opens Google Calendar pre-filled; you tap Save). Times are in Denver time.
+export function googleLink(it) {
+  let dates;
+  if (it.allDay) dates = `${it.date.replace(/-/g, '')}/${addDays(it.date, 1).replace(/-/g, '')}`;
+  else {
+    const sd = it.start >= 1440 ? addDays(it.date, 1) : it.date;
+    let endDate = it.date, end = it.end ?? it.start + 30;
+    if (end >= 1440) { endDate = addDays(it.date, 1); end -= 1440; }
+    dates = `${dt(sd, it.start % 1440)}/${dt(endDate, end)}`;
+  }
+  const q = new URLSearchParams({ action: 'TEMPLATE', text: it.title || 'Ascend', dates, ctz: 'America/Denver', details: `${(it.desc || '').slice(0, 900)}\n\nFrom Ascend HQ` });
+  if (it.rrule) q.set('recur', `RRULE:${it.rrule}`);
+  return `https://calendar.google.com/calendar/render?${q}`;
+}
+export const googleBlock = (date, b) => window.open(googleLink({ title: b.title, date, start: b.start, end: b.end, desc: b.detail }), '_blank', 'noopener');
+export const googleEvent = (e) => window.open(googleLink(eventItem(e)), '_blank', 'noopener');
+// Bulk file for Google: same .ics, named so it's easy to find when importing at calendar.google.com.
+export function exportRangeGoogle(from, to, opts = {}) {
+  const items = planItems(from, to, opts);
+  if (opts.includeEvents) { const seen = new Set(); st.eventsBetween(from, to).forEach((e) => { if (!seen.has(e.id)) { seen.add(e.id); items.push(eventItem(e)); } }); }
+  download(`ascend-google-${from}${from !== to ? '_' + to : ''}.ics`, buildICS(items, opts.name || 'Ascend'), 'text/calendar');
+  return items.length;
+}
+
 // Text for an Apple Shortcuts automation: one reminder per line "Title|YYYY-MM-DD HH:MM".
 export function shortcutsText(from = today(), days = 7) {
   const items = planItems(from, addDays(from, days - 1)).filter((i) => i.alarm != null);

@@ -4,7 +4,7 @@ import * as st from './store.js';
 import { h, fmtTime, fmtDate, today, addDays, nowMin, toMin, uid, DAYS } from './util.js';
 import { modal, toast, scale, field, seg, confirmBox } from './ui.js';
 import { COACHES, planDay, setAdjust } from './eng-planner.js';
-import { exportBlock, exportEvent } from './ics.js';
+import { exportBlock, exportEvent, googleBlock, googleEvent } from './ics.js';
 import { readiness } from './eng-metrics.js';
 import { go } from './app.js';
 
@@ -71,6 +71,7 @@ function blockMenu(date, b) {
     act(b.status === 'skipped' ? '↺ Un-skip' : '⤼ Skip (no penalty)', () => st.setStatus(date, b.key, b.status === 'skipped' ? null : 'skipped')),
     act('📅 Reschedule to another day', () => rescheduleModal(date, b)),
     act('⬇️ Add to Apple Calendar (.ics with alert)', () => (b.event ? exportEvent(db.get(b.event.id)) : exportBlock(date, b))),
+    act('📅 Add to Google Calendar', () => (b.event ? googleEvent(db.get(b.event.id)) : googleBlock(date, b))),
     b.event ? act('✏️ Edit event', () => eventEditor(db.get(b.event.id))) : null,
     b.status === 'moved' ? act('↺ Undo move', () => st.setStatus(date, b.key, null)) : null));
 }
@@ -136,5 +137,6 @@ export function eventEditor(ev = {}, date = today()) {
   const close = modal(ev.id ? 'Edit event' : 'New event', body, { foot: [
     ev.id ? h('button.btn.danger', { onclick: async () => { if (await confirmBox('Delete event?', `"${e.title}" will be removed${e.recur?.freq !== 'none' ? ' (all repeats)' : ''}.`, 'Delete', true)) { await db.del(ev.id); close(); } } }, 'Delete') : null,
     ev.id ? h('button.btn', { onclick: () => exportEvent(e) }, '⬇️ .ics') : null,
+    ev.id ? h('button.btn', { onclick: () => googleEvent(e) }, '📅 Google') : null,
     h('button.btn.primary', { onclick: async () => { if (!e.title.trim()) return toast('Add a title', { icon: '✏️' }); if (e.recur.freq === 'none') e.recur = null; await db.put({ ...e, type: 'event', source: 'user' }); close(); toast('Saved — the planner will work around it.', { icon: '📅' }); } }, 'Save')].filter(Boolean) });
 }

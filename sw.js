@@ -1,5 +1,5 @@
 // Service worker: precache the whole app for offline use (cache-first, network update in background).
-const VERSION = 'ascend-v2.3.0';
+const VERSION = 'ascend-v2.3.1';
 const ASSETS = [
   './', 'index.html', 'manifest.webmanifest', 'app.css',
   'icon-192.png', 'icon-512.png', 'apple-touch-icon.png', 'maskable-512.png',
